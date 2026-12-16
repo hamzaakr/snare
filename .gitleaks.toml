@@ -1,0 +1,22 @@
+title = "Snare gitleaks config"
+
+[extend]
+useDefault = true
+
+# Bait and fixture paths intentionally contain fake credentials. Nothing else is allowlisted.
+[[allowlists]]
+description = "Snare bait, fixtures, seed data and tests (fake credentials by design)"
+paths = [
+  '''^sensors/internal/ssh/fsroot/''',
+  '''^sensors/internal/aws/''',
+  '''^sensors/internal/mcp/''',
+  '''^sensors/internal/http/''',
+  '''^snare/engine/fixtures\.py$''',
+  '''^scripts/seed_world\.py$''',
+  '''^scripts/seed\.py$''',
+  '''^scripts/seed_agents\.py$''',
+  '''^frontend/src/lib/mocks?/''',
+  '''^tests/''',
+  '''^docs/demo-world\.md$''',
+  '''^lab/''',
+]

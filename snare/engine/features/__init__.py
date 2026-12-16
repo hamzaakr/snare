@@ -1,0 +1,54 @@
+"""Session feature extraction (pure, recomputed from the session's events)."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from snare.db.models import Event
+from snare.engine.context import DecoyMap, sort_events
+from snare.engine.deception import HandoffRef, deception_features
+from snare.engine.enrich import fingerprint_of
+from snare.engine.features import adaptation, agentic, breadth, credential, memory, timing
+from snare.engine.types import EventFingerprint, SessionFeatures
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureContext:
+    events: list[Event]
+    """Sorted by `occurred_at`."""
+    fingerprints: list[EventFingerprint]
+    decoys: DecoyMap = field(default_factory=dict)
+    linked_session_count: int = 0
+    handoffs: Mapping[str, HandoffRef] = field(default_factory=dict)
+    """Known L3 handoff credentials keyed by `public_id`."""
+
+
+def build_context(
+    events: Sequence[Event],
+    decoys: DecoyMap | None = None,
+    linked_session_count: int = 0,
+    handoffs: Mapping[str, HandoffRef] | None = None,
+) -> FeatureContext:
+    ordered = sort_events(events)
+    return FeatureContext(
+        events=ordered,
+        fingerprints=[fingerprint_of(e) for e in ordered],
+        decoys=decoys or {},
+        linked_session_count=linked_session_count,
+        handoffs=handoffs or {},
+    )
+
+
+def extract_features(
+    events: Sequence[Event],
+    decoys: DecoyMap | None = None,
+    linked_session_count: int = 0,
+    handoffs: Mapping[str, HandoffRef] | None = None,
+) -> SessionFeatures:
+    """All session features from an in-memory event list."""
+    ctx = build_context(events, decoys, linked_session_count, handoffs)
+    values: dict[str, Any] = {"linked_session_count": linked_session_count}
+    for module in (timing, breadth, adaptation, credential, agentic, memory):
+        values.update(module.compute(ctx))
+    values.update(deception_features(ctx.events, ctx.handoffs))
+    return SessionFeatures(**values)

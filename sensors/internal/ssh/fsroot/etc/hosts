@@ -1,0 +1,6 @@
+127.0.0.1 localhost
+10.20.0.15 bastion-02.blotx.internal bastion-02
+10.20.4.20 db-primary.blotx.internal db-primary
+10.20.4.31 vault.blotx.internal vault
+10.20.6.12 jenkins.blotx.internal jenkins
+10.20.7.40 backup-store.blotx.internal backup-store

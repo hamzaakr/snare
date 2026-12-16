@@ -1,0 +1,122 @@
+set shell := ["bash", "-uc"]
+
+default:
+    @just --list
+
+# First-time setup: generate .env secrets, or list missing required vars if .env exists.
+init:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    required="SNARE__JWT_SECRET SNARE__ENCRYPTION_KEY POSTGRES_PASSWORD SNARE_SENSOR_TOKEN_TRAP SNARE_SENSOR_TOKEN_SSH SNARE__LURE_SEED"
+    if [ -f .env ]; then
+        missing=""
+        for var in $required; do
+            value=$(grep -E "^${var}=" .env | tail -n1 | cut -d= -f2- || true)
+            if [ -z "$value" ]; then missing="$missing $var"; fi
+        done
+        if [ -z "$missing" ]; then
+            echo ".env already exists; all required vars are set"
+        else
+            echo ".env already exists; missing required vars:$missing"
+        fi
+        exit 0
+    fi
+    cp .env.example .env
+    chmod 600 .env
+    uv run python - <<'PY'
+    import pathlib
+    import re
+    import secrets
+
+    from cryptography.fernet import Fernet
+
+    env = pathlib.Path(".env")
+    text = env.read_text()
+    db_password = secrets.token_hex(24)
+    values = {
+        "SNARE__JWT_SECRET": secrets.token_hex(32),
+        "SNARE__ENCRYPTION_KEY": Fernet.generate_key().decode(),
+        "POSTGRES_PASSWORD": db_password,
+        "SNARE_SENSOR_TOKEN_TRAP": "ds_" + secrets.token_urlsafe(32),
+        "SNARE_SENSOR_TOKEN_SSH": "ds_" + secrets.token_urlsafe(32),
+        "SNARE__LURE_SEED": secrets.token_hex(16),
+    }
+    for key, value in values.items():
+        pattern = rf"^(?:# )?{key}=.*$"
+        text, count = re.subn(pattern, lambda m, k=key, v=value: f"{k}={v}", text, flags=re.M)
+        if count == 0:
+            text += f"\n{key}={value}\n"
+    text = re.sub(
+        r"^(SNARE__DB_URI=postgresql\+asyncpg://snare:)[^@]*(@)",
+        lambda m: m.group(1) + db_password + m.group(2),
+        text,
+        flags=re.M,
+    )
+    env.write_text(text)
+    PY
+    echo "created .env with generated secrets (values not shown)"
+    echo "review .env for SNARE__LLM_ENABLED and public URLs before 'just up'"
+
+# Stack (Docker Compose)
+up:
+    docker compose up -d --build
+
+down:
+    docker compose down
+
+logs *svc:
+    docker compose logs -f {{svc}}
+
+ps:
+    docker compose ps
+
+seed:
+    PYTHONPATH=. uv run python scripts/seed.py
+
+health:
+    curl -fsS http://localhost:8080/api/health
+    curl -fsS -o /dev/null -w "ui http %{http_code}\n" http://localhost:8080/
+
+# Database
+migrate:
+    uv run alembic -c alembic/alembic.ini upgrade head
+
+# Frontend API client
+gen-client:
+    PYTHONPATH=. uv run python scripts/export_openapi.py /tmp/snare-openapi.json
+    pnpm -C frontend run generate-client
+
+# Tests and builds
+test:
+    PYTHONPATH=. uv run pytest tests/smoke -x -q
+
+sensors-build:
+    cd sensors && go build ./... && go vet ./...
+
+# Smoke gate without the stack (run `just up && just seed && just health` separately)
+gate:
+    uv run ruff check --fix .
+    uv run ruff format .
+    PYTHONPATH=. uv run pytest tests/smoke -x -q
+    cd sensors && go build ./... && go vet ./...
+    pnpm -C frontend exec biome check --write .
+    pnpm -C frontend run typecheck
+    pnpm -C frontend build
+
+# Scripted AI-agent attack against the LOCAL trap, for demos and recordings
+demo-attack *args:
+    uv run scripts/demo_attack.py {{args}}
+
+# Remove the agent profiles and IOCs created by demo-attack runs
+demo-reset:
+    docker compose exec -T postgres psql -U snare -d snare -c "BEGIN; DELETE FROM iocs WHERE agent_fingerprint_id IN (SELECT id FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%'); DELETE FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%'; COMMIT;"
+
+# AI Threat Research Lab (isolated range; see lab/README.md)
+lab-run scenario="cloud-creds-leak" model="claude-sonnet-5-5":
+    uv run --project lab/runner python -m snare_lab.run --scenario {{scenario}} --model {{model}}
+
+lab-dry scenario="cloud-creds-leak":
+    uv run --project lab/runner python -m snare_lab.run --scenario {{scenario}} --dry-run
+
+lab-down:
+    LAB_TRAP_TOKEN=x LAB_SSH_TOKEN=x LAB_WIKI_DIR=/tmp docker compose -p snare-lab -f lab/range/docker-compose.lab.yml --profile llm --profile runner down --remove-orphans
