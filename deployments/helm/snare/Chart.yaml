@@ -1,0 +1,19 @@
+apiVersion: v2
+name: snare
+description: Snare adaptive deception platform (control plane, engine, sensors, UI).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/hamzaakr/snare
+sources:
+  - https://github.com/hamzaakr/snare
+maintainers:
+  - name: hamzaakr
+    url: https://github.com/hamzaakr
+license: Apache-2.0
+annotations:
+  licenses: Apache-2.0
+keywords:
+  - deception
+  - honeytoken
+  - honeypot

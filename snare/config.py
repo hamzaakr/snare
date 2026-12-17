@@ -1,0 +1,145 @@
+"""Runtime configuration. Every env var is prefixed `SNARE__`.
+
+Non-secret settings are module constants with defaults. Required secrets are
+read lazily through accessor functions so importing this module (for example
+to export the OpenAPI schema) never fails; `validate_required_secrets()` runs
+at API and worker startup and raises if any are missing.
+"""
+
+import hashlib
+import os
+from functools import cache
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    """Parse a boolean env var (`1/true/yes/on` are true, case-insensitive)."""
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def env_int(name: str, default: int) -> int:
+    return int(os.environ.get(name) or default)
+
+
+def env_list(name: str, default: list[str]) -> list[str]:
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+class MissingSecretError(RuntimeError):
+    """Raised when a required secret env var is unset or empty."""
+
+
+def _require(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise MissingSecretError(f"Required environment variable {name} is not set")
+    return value
+
+
+# --- Environment -------------------------------------------------------------
+SNARE__ENV: str = os.environ.get("SNARE__ENV") or "development"
+SNARE__LOG_LEVEL: str = os.environ.get("SNARE__LOG_LEVEL") or "INFO"
+
+# --- Storage -----------------------------------------------------------------
+SNARE__DB_URI: str = (
+    os.environ.get("SNARE__DB_URI") or "postgresql+asyncpg://snare:snare@localhost:5432/snare"
+)
+SNARE__DB_POOL_SIZE: int = env_int("SNARE__DB_POOL_SIZE", 10)
+SNARE__DB_MAX_OVERFLOW: int = env_int("SNARE__DB_MAX_OVERFLOW", 10)
+SNARE__DB_ECHO: bool = env_bool("SNARE__DB_ECHO", False)
+SNARE__REDIS_URL: str = os.environ.get("SNARE__REDIS_URL") or "redis://localhost:6379/0"
+
+# --- URLs --------------------------------------------------------------------
+SNARE__APP_URL: str = os.environ.get("SNARE__APP_URL") or "http://localhost:8080"
+"""Public URL of the web app (used for CORS and links in notifications)."""
+SNARE__API_URL: str = os.environ.get("SNARE__API_URL") or "http://localhost:8080/api"
+"""Public URL of the control plane API (used in sensor install commands)."""
+SNARE__PUBLIC_TRAP_URL: str = (
+    os.environ.get("SNARE__PUBLIC_TRAP_URL") or "http://trap.localhost:8080"
+)
+"""Public base URL of the trap sensor; embedded in decoy material (canary URLs, endpoint_url)."""
+SNARE__PUBLIC_TRAP_DB_HOST: str = os.environ.get("SNARE__PUBLIC_TRAP_DB_HOST") or "localhost"
+SNARE__PUBLIC_TRAP_DB_PORT: int = env_int("SNARE__PUBLIC_TRAP_DB_PORT", 5433)
+SNARE__PUBLIC_SSH_HOST: str = os.environ.get("SNARE__PUBLIC_SSH_HOST") or "localhost"
+SNARE__PUBLIC_SSH_PORT: int = env_int("SNARE__PUBLIC_SSH_PORT", 2222)
+SNARE__CORS_ORIGINS: list[str] = env_list(
+    "SNARE__CORS_ORIGINS", [SNARE__APP_URL, "http://localhost:3000"]
+)
+
+# --- Auth --------------------------------------------------------------------
+SNARE__JWT_ALGORITHM: str = "HS256"
+SNARE__JWT_TTL_SECONDS: int = env_int("SNARE__JWT_TTL_SECONDS", 7 * 24 * 3600)
+SNARE__SESSION_COOKIE_NAME: str = "snare_session"
+SNARE__COOKIE_SECURE: bool = env_bool("SNARE__COOKIE_SECURE", False)
+SNARE__ALLOW_REGISTRATION: bool = env_bool("SNARE__ALLOW_REGISTRATION", True)
+
+# --- Engine ------------------------------------------------------------------
+SNARE__SESSION_GAP_SECONDS: int = env_int("SNARE__SESSION_GAP_SECONDS", 30 * 60)
+SNARE__SESSION_MAX_EVENTS_FOR_FEATURES: int = env_int("SNARE__SESSION_MAX_EVENTS_FOR_FEATURES", 500)
+SNARE__ENGINE_CONSUMER_NAME: str = os.environ.get("SNARE__ENGINE_CONSUMER_NAME") or "engine-1"
+
+# --- Sensors -----------------------------------------------------------------
+SNARE__SENSOR_OFFLINE_AFTER_SECONDS: int = env_int("SNARE__SENSOR_OFFLINE_AFTER_SECONDS", 120)
+SNARE__SENSOR_POLL_INTERVAL_SECONDS: int = env_int("SNARE__SENSOR_POLL_INTERVAL_SECONDS", 30)
+SNARE__INGEST_MAX_BATCH: int = 100
+
+# --- LLM ---------------------------------------------------------------------
+SNARE__LLM_ENABLED: bool = env_bool("SNARE__LLM_ENABLED", False)
+SNARE__LLM_MODEL: str = os.environ.get("SNARE__LLM_MODEL") or "claude-sonnet-5-5"
+SNARE__LLM_FAST_MODEL: str = os.environ.get("SNARE__LLM_FAST_MODEL") or "claude-haiku-5-5"
+
+
+# --- Agent deception (docs/spec/agent-deception.md) --------------------------
+# Env values are the floor: workspace lure settings can add exemptions and lower
+# caps, never remove env exemptions or raise env caps.
+SNARE__LURE_EXEMPT_CIDRS: list[str] = env_list("SNARE__LURE_EXEMPT_CIDRS", [])
+SNARE__LURE_EXEMPT_USER_AGENTS: list[str] = env_list("SNARE__LURE_EXEMPT_USER_AGENTS", [])
+SNARE__TARPIT_MAX_BYTES: int = env_int("SNARE__TARPIT_MAX_BYTES", 50 * 1024 * 1024)
+SNARE__TARPIT_MAX_SECONDS: int = env_int("SNARE__TARPIT_MAX_SECONDS", 30 * 60)
+SNARE__TARPIT_MAX_CONCURRENT: int = env_int("SNARE__TARPIT_MAX_CONCURRENT", 20)
+
+
+# --- Secrets (required; read lazily) -----------------------------------------
+@cache
+def jwt_secret() -> str:
+    """`SNARE__JWT_SECRET`: HS256 signing key for user session JWTs."""
+    return _require("SNARE__JWT_SECRET")
+
+
+@cache
+def encryption_key() -> str:
+    """`SNARE__ENCRYPTION_KEY`: Fernet key for secrets at rest (integration config, decoy secrets)."""
+    return _require("SNARE__ENCRYPTION_KEY")
+
+
+@cache
+def lure_seed() -> str:
+    """`SNARE__LURE_SEED`: per-install seed for lure variant choice and tarpit content.
+
+    Generated by `just init`. Falls back to a value derived from `SNARE__ENCRYPTION_KEY`
+    so existing installs keep working; never sent to sensors raw.
+    """
+    seed = os.environ.get("SNARE__LURE_SEED")
+    if seed:
+        return seed
+    return hashlib.sha256(b"snare-lure-seed:" + encryption_key().encode()).hexdigest()
+
+
+def anthropic_api_key() -> str | None:
+    """`ANTHROPIC_API_KEY` (or `SNARE__ANTHROPIC_API_KEY`). Optional; LLM features are off without it."""
+    return os.environ.get("SNARE__ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or None
+
+
+def llm_available() -> bool:
+    return SNARE__LLM_ENABLED and anthropic_api_key() is not None
+
+
+def validate_required_secrets() -> None:
+    """Fail fast at process startup if a required secret is missing."""
+    jwt_secret()
+    encryption_key()
