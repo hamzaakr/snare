@@ -19,4 +19,5 @@ WORKDIR /app
 COPY --from=builder --chown=snare:snare /app /app
 USER snare
 EXPOSE 8000
-CMD ["sh", "-c", "alembic -c alembic/alembic.ini upgrade head && uvicorn snare.api.app:create_app --factory --host 0.0.0.0 --port 8000"]
+# Migrations do not run here: compose has a one-shot `migrate` service, Helm a migrate Job.
+CMD ["uvicorn", "snare.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

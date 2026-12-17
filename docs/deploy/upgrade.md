@@ -20,8 +20,8 @@ just health
 
 `just init` is not needed again. Existing `.env` is kept. If the upgrade adds
 new required variables, `just init` lists them as missing. Add them by hand.
-The API container runs `alembic upgrade head` at startup, so the migration runs
-during `just up`.
+The one-shot `migrate` service runs `alembic upgrade head` before the API,
+worker and MCP start, so the migration runs once during `just up`.
 
 To roll back code, check out the previous tag and run `just up`. Do not
 roll back a migration unless the release notes say it is safe.

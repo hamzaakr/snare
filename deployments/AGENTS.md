@@ -9,7 +9,8 @@ come after the MVP (log ideas under "Later" in `docs/TODO-HARDENING.md`).
 | --- | --- | --- |
 | `postgres` | postgres:16 | volume `snare-pg` |
 | `redis` | redis:7 | streams + locks |
-| `api` | Dockerfile (target `api`) | runs `alembic upgrade head` then uvicorn |
+| `migrate` | Dockerfile (target `api`) | one-shot `alembic upgrade head`; api, worker and mcp wait for it |
+| `api` | Dockerfile (target `api`) | uvicorn (no migrations at start) |
 | `worker` | Dockerfile (target `api`) | `python -m snare.engine.worker` |
 | `mcp` | Dockerfile (target `api`) | Snare MCP server |
 | `trap` | sensors/Dockerfile (target `trap`) | ports 8081 (http), 5433 (db) |

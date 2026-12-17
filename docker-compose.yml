@@ -30,6 +30,24 @@ services:
       timeout: 3s
       retries: 20
 
+  # One-shot migration: runs once per `docker compose up`, before api, worker and mcp,
+  # so API replicas never race on `alembic upgrade head`.
+  migrate:
+    build:
+      context: .
+      target: api
+    command: ["alembic", "-c", "alembic/alembic.ini", "upgrade", "head"]
+    restart: "no"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SNARE__DB_URI: postgresql+asyncpg://snare:${POSTGRES_PASSWORD:-snare}@postgres:5432/snare
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data]
+
   api:
     build:
       context: .
@@ -43,6 +61,8 @@ services:
       SNARE__DB_URI: postgresql+asyncpg://snare:${POSTGRES_PASSWORD:-snare}@postgres:5432/snare
       SNARE__REDIS_URL: redis://redis:6379/0
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -67,6 +87,8 @@ services:
       SNARE__REDIS_URL: redis://redis:6379/0
       SNARE__LLM_ENABLED: ${SNARE__LLM_ENABLED:-false}
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -94,6 +116,8 @@ services:
       SNARE__DB_URI: postgresql+asyncpg://snare:${POSTGRES_PASSWORD:-snare}@postgres:5432/snare
       SNARE__REDIS_URL: redis://redis:6379/0
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
