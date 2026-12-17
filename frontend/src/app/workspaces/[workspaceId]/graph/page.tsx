@@ -1,6 +1,6 @@
 "use client";
 
-import { NetworkIcon } from "lucide-react";
+import { NetworkIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { GraphNodeKind } from "@/client/types.gen";
 import { EmptyState } from "@/components/common/empty-state";
@@ -10,6 +10,7 @@ import {
   filterGraph,
   GraphCanvas,
   GraphLegend,
+  rankActors,
 } from "@/components/graph/graph-canvas";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,11 @@ const RANGES: Record<string, number | null> = {
   all: null,
 };
 
+const TOP = "top";
+const ALL = "all";
+/** The graph opens on this many attackers so it stays readable. */
+const TOP_N = 10;
+
 export default function GraphPage() {
   const workspaceId = useWorkspaceId();
   const [range, setRange] = useState("24h");
@@ -41,18 +47,25 @@ export default function GraphPage() {
   const graphQuery = useWorkspaceGraph(workspaceId, since);
   const { data, isLoading } = graphQuery;
   const [hidden, setHidden] = useState<Set<GraphNodeKind>>(new Set());
-  const [actor, setActor] = useState<string | null>(null);
-  const actors = useMemo(
-    () =>
-      (data?.nodes ?? [])
-        .filter((n) => n.kind === "actor")
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [data],
-  );
-  const actorId = actor && actors.some((a) => a.id === actor) ? actor : null;
+  // "top" = the most dangerous attackers, "all" = everyone, else one actor id.
+  const [scope, setScope] = useState<string>(TOP);
+  const [replaying, setReplaying] = useState(false);
+  const actors = useMemo(() => (data ? rankActors(data) : []), [data]);
+  const scopeValue =
+    scope === TOP || scope === ALL || actors.some((a) => a.id === scope)
+      ? scope
+      : TOP;
+  const picked = useMemo(() => {
+    if (scopeValue === ALL) return null;
+    if (scopeValue === TOP)
+      return actors.length > TOP_N
+        ? actors.slice(0, TOP_N).map((a) => a.id)
+        : null;
+    return [scopeValue];
+  }, [scopeValue, actors]);
   const shown = useMemo(
-    () => (data ? filterGraph(data, hidden, actorId) : null),
-    [data, hidden, actorId],
+    () => (data ? filterGraph(data, hidden, picked) : null),
+    [data, hidden, picked],
   );
   const toggle = (k: GraphNodeKind) =>
     setHidden((prev) => {
@@ -61,7 +74,7 @@ export default function GraphPage() {
       else next.add(k);
       return next;
     });
-  const filtered = hidden.size > 0 || actorId !== null;
+  const filtered = hidden.size > 0 || scopeValue !== TOP;
 
   return (
     <PageBody wide>
@@ -100,22 +113,26 @@ export default function GraphPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <Select
-              value={actorId ?? "all"}
-              onValueChange={(v) => setActor(v === "all" ? null : v)}
-            >
-              <SelectTrigger size="sm" className="w-56">
-                <SelectValue placeholder="All attackers" />
+            <Select value={scopeValue} onValueChange={setScope}>
+              <SelectTrigger size="sm" className="w-64">
+                <SelectValue placeholder={`Top ${TOP_N} attackers`} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">
+                <SelectItem value={TOP}>
+                  Top {Math.min(TOP_N, actors.length)} attackers
+                </SelectItem>
+                <SelectItem value={ALL}>
                   All attackers ({actors.length})
                 </SelectItem>
-                {actors.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.label}
-                  </SelectItem>
-                ))}
+                {actors.map((a) => {
+                  const score = a.properties?.malicious;
+                  return (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.label}
+                      {typeof score === "number" ? ` · ${score}` : ""}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
             <GraphLegend hidden={hidden} onToggle={toggle} />
@@ -125,7 +142,7 @@ export default function GraphPage() {
                 size="sm"
                 onClick={() => {
                   setHidden(new Set());
-                  setActor(null);
+                  setScope(TOP);
                 }}
               >
                 Reset
@@ -134,12 +151,23 @@ export default function GraphPage() {
             <span className="ml-auto text-xs text-muted-foreground">
               {shown?.nodes.length ?? 0} / {data.nodes.length} nodes
             </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!shown || shown.edges.length === 0}
+              onClick={() => setReplaying((r) => !r)}
+            >
+              {replaying ? <SquareIcon /> : <PlayIcon />}
+              {replaying ? "Stop" : "Replay attack"}
+            </Button>
           </div>
           {shown && shown.nodes.length > 0 ? (
             <GraphCanvas
-              key={`${range}|${actorId}|${[...hidden].sort().join(",")}`}
+              key={`${range}|${scopeValue}|${[...hidden].sort().join(",")}`}
               graph={shown}
               height="calc(100vh - 18rem)"
+              replaying={replaying}
+              onReplayEnd={() => setReplaying(false)}
             />
           ) : (
             <EmptyState

@@ -176,3 +176,8 @@
     @apply text-[10px] font-medium tracking-wider text-muted-foreground uppercase;
   }
 }
+
+/* Attack graph: slower flowing dashes (React Flow default is 0.5s per cycle). */
+.graph-canvas .react-flow__edge.animated path {
+  animation-duration: 2s;
+}
