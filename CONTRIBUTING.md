@@ -23,11 +23,12 @@ whose license you have not checked.
 
 ## Development setup
 
-Requirements: Docker with Compose v2+, `just`, `uv`, `pnpm`, Go 1.23+.
+Requirements: Docker with Compose v2+, `just`, `uv`, `pnpm`, Go 1.26+.
 
 ```bash
 uv sync
 pnpm install --dir frontend
+just gen-client          # frontend/src/client is generated, not committed
 (cd sensors && go mod download)
 cp .env.example .env     # fill SNARE__JWT_SECRET and SNARE__ENCRYPTION_KEY
 just up
