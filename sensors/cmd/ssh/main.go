@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 // Command ssh runs the SSH honeypot listener.
 package main
 
@@ -47,7 +50,7 @@ func main() {
 	defer stop()
 	go cl.Run(ctx)
 
-	srv := &sshd.Server{Reg: holder, Out: cl, Log: log}
+	srv := &sshd.Server{Reg: holder, Out: cl, Log: log, Handoff: cl}
 	if k := os.Getenv("SNARE_SSH_HOST_KEY"); k != "" {
 		srv.HostKeyPEM = []byte(k)
 	}

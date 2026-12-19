@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Workspace attack graph orchestration."""
 
 from datetime import UTC, datetime, timedelta
@@ -49,14 +51,18 @@ class GraphService(BaseWorkspaceService):
         decoys = (
             await self.session.scalars(select(Decoy).where(Decoy.workspace_id == self.workspace_id))
         ).all()
-        from snare.engine.deception_store import handoff_issuers
+        from snare.engine.deception_store import handoff_chain, handoff_issuers
 
         issuers = await handoff_issuers(
             self.session, self.workspace_id, (s.credential_lineage for s in sessions)
+        )
+        chain = await handoff_chain(
+            self.session, self.workspace_id, ids, (s.credential_lineage for s in sessions)
         )
         return build_workspace_graph(
             sessions,
             events,
             decoys=[DecoyInfo.from_model(d) for d in decoys],
             handoff_issuers=issuers,
+            handoff_chain=chain,
         )

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 package ssh
 
 import (
@@ -92,6 +95,7 @@ type vfs struct {
 	// Agent deception: lure files (absolute path -> text) layered over the
 	// rendered tree, and the procedural L4 archive (only when admitted).
 	overlay     map[string]string
+	overlayIDs  map[string][]string // lure ids per overlay file (event lures_served)
 	archive     bool
 	archiveSeed string
 }

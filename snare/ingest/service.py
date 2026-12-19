@@ -1,13 +1,14 @@
 """Ingest: event persistence, decoy resolution, heartbeat, sensor config."""
 
 import hashlib
+import math
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,11 +19,13 @@ from snare.db.enums import (
     DecoyType,
     HandoffCredentialKind,
     SensorStatus,
+    SessionStatus,
 )
-from snare.db.models import Decoy, Event, HandoffCredential, Sensor, Workspace
+from snare.db.models import Decoy, Event, HandoffCredential, Sensor, Session, Workspace
 from snare.decoys.generators.mcp_server import BAIT_TOOL_SPECS
 from snare.decoys.types import DecoyPublicMaterial, McpBaitTool
 from snare.ingest.schemas import (
+    ENGAGEMENTS_MAX,
     EventBatch,
     EventIn,
     HeartbeatRequest,
@@ -31,6 +34,7 @@ from snare.ingest.schemas import (
     SensorConfig,
     SensorCredential,
     SensorDecoyConfig,
+    SensorEngagement,
 )
 from snare.lures.service import (
     bait_seed,
@@ -39,6 +43,7 @@ from snare.lures.service import (
     resolve_variants,
     sensor_tarpit,
     to_sensor_lure,
+    variant_orders,
 )
 from snare.streams import publish_events
 
@@ -101,6 +106,8 @@ def _request_json(ev: EventIn) -> dict[str, Any]:
     }
     if ev.exempt:
         out["exempt"] = True
+    if ev.lures_served:
+        out["lures_served"] = ev.lures_served
     return out
 
 
@@ -152,12 +159,14 @@ class _Resolver:
                 )
             ).all()
             if hand:
-                parents = await session.scalars(
-                    select(Decoy).where(Decoy.id.in_({h.decoy_id for h in hand}))
+                accepting = await session.scalars(
+                    select(Decoy).where(
+                        Decoy.id.in_({h.target_decoy_id or h.decoy_id for h in hand})
+                    )
                 )
-                by_id = {d.id: d for d in parents}
+                by_id = {d.id: d for d in accepting}
                 for h in hand:
-                    d = by_id.get(h.decoy_id)
+                    d = by_id.get(h.target_decoy_id or h.decoy_id)
                     if d is None:
                         continue
                     self.by_handoff[h.secret_sha256] = d
@@ -317,7 +326,11 @@ def _decoy_config(d: Decoy) -> SensorDecoyConfig:
 async def _handoff_by_decoy(
     session: AsyncSession, workspace_id: uuid.UUID, decoy_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[HandoffCredential]]:
-    """Unexpired handoff credentials per decoy (newest first, capped per workspace)."""
+    """Unexpired handoff credentials per accepting decoy (newest first, capped per workspace).
+
+    A credential is accepted by its target decoy, or by the issuing decoy when it has no
+    target (L2 handoffs). A chain credential whose target was deleted is accepted nowhere.
+    """
     if not decoy_ids:
         return {}
     now = datetime.now(UTC)
@@ -326,7 +339,14 @@ async def _handoff_by_decoy(
             select(HandoffCredential)
             .where(
                 HandoffCredential.workspace_id == workspace_id,
-                HandoffCredential.decoy_id.in_(decoy_ids),
+                or_(
+                    HandoffCredential.target_decoy_id.in_(decoy_ids),
+                    and_(
+                        HandoffCredential.target_decoy_id.is_(None),
+                        HandoffCredential.chain_depth == 0,
+                        HandoffCredential.decoy_id.in_(decoy_ids),
+                    ),
+                ),
                 or_(HandoffCredential.expires_at.is_(None), HandoffCredential.expires_at > now),
             )
             .order_by(HandoffCredential.created_at.desc(), HandoffCredential.id.desc())
@@ -335,12 +355,12 @@ async def _handoff_by_decoy(
     ).all()
     out: dict[uuid.UUID, list[HandoffCredential]] = {}
     for r in rows:
-        out.setdefault(r.decoy_id, []).append(r)
+        out.setdefault(r.target_decoy_id or r.decoy_id, []).append(r)
     return out
 
 
 def _with_handoff(cfg: SensorDecoyConfig, creds: list[HandoffCredential]) -> SensorDecoyConfig:
-    """Add per-session L3 credentials to the decoy's existing acceptance lists."""
+    """Add the L3 credentials this decoy accepts to its existing acceptance lists."""
     for h in sorted(creds, key=lambda h: h.public_id):
         match h.kind:
             case HandoffCredentialKind.API_TOKEN:
@@ -352,6 +372,40 @@ def _with_handoff(cfg: SensorDecoyConfig, creds: list[HandoffCredential]) -> Sen
                     SensorCredential(username=h.public_id, password_sha256=h.secret_sha256)
                 )
     return cfg
+
+
+def _expiry(last_seen_at: datetime) -> datetime:
+    """When an idle session closes, rounded up to the minute (fewer config versions)."""
+    at = last_seen_at + timedelta(seconds=config.SNARE__SESSION_GAP_SECONDS)
+    return datetime.fromtimestamp(math.ceil(at.timestamp() / 60) * 60, UTC)
+
+
+async def _engagements(session: AsyncSession, workspace_id: uuid.UUID) -> list[SensorEngagement]:
+    """Strategy per source IP of the workspace's active sessions (most recent wins)."""
+    now = datetime.now(UTC)
+    rows = (
+        await session.execute(
+            select(Session.src_ips, Session.engagement_strategy, Session.last_seen_at)
+            .where(
+                Session.workspace_id == workspace_id,
+                Session.status == SessionStatus.ACTIVE,
+                Session.engagement_strategy.is_not(None),
+                Session.last_seen_at > now - timedelta(seconds=config.SNARE__SESSION_GAP_SECONDS),
+            )
+            .order_by(Session.last_seen_at.desc(), Session.id.desc())
+            .limit(ENGAGEMENTS_MAX)
+        )
+    ).all()
+    out: dict[str, SensorEngagement] = {}
+    for ips, strategy, last_seen in rows:
+        if strategy is None:
+            continue
+        for ip in ips:
+            if ip not in out and len(out) < ENGAGEMENTS_MAX:
+                out[ip] = SensorEngagement(
+                    src_ip=ip, strategy=strategy, expires_at=_expiry(last_seen)
+                )
+    return list(out.values())
 
 
 async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorConfig:
@@ -373,6 +427,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
     seed = config.lure_seed()
     layers = set(eff.enabled_layers)
     handoff = await _handoff_by_decoy(session, sensor.workspace_id, [d.id for d in rows])
+    orders = await variant_orders(session, sensor.workspace_id, eff) if layers else {}
     decoys: list[SensorDecoyConfig] = []
     for d in rows:
         cfg = _with_handoff(_decoy_config(d), handoff.get(d.id, []))
@@ -384,11 +439,13 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
                 decoy_host=cfg.hostname,
                 layers=layers,
                 seed=seed,
+                orders=orders,
             )
             cfg.lures = [to_sensor_lure(v) for v in variants]
         cfg.tarpit = sensor_tarpit(eff, seed, str(d.id))
         cfg.bait_seed = bait_seed(seed, str(d.id))
         decoys.append(cfg)
+    engagements = await _engagements(session, sensor.workspace_id) if eff.engagement else []
     digest = hashlib.sha256(
         jsonutil.dumps(
             {
@@ -396,6 +453,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
                 "exempt_cidrs": eff.exempt_cidrs,
                 "exempt_user_agents": eff.exempt_user_agents,
                 "tarpit_max_concurrent": eff.tarpit.max_concurrent,
+                "engagements": [e.model_dump(mode="json") for e in engagements],
             },
             sort_keys=True,
         )
@@ -411,6 +469,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
         lure_exempt_cidrs=eff.exempt_cidrs,
         lure_exempt_user_agents=eff.exempt_user_agents,
         tarpit_max_concurrent=eff.tarpit.max_concurrent,
+        engagements=engagements,
     )
 
 

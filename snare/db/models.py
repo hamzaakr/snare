@@ -44,6 +44,7 @@ from snare.db.enums import (
     DecoyStatus,
     DecoyType,
     DeliveryStatus,
+    EngagementStrategy,
     EventAction,
     HandoffCredentialKind,
     IntegrationType,
@@ -353,6 +354,13 @@ class Session(TimestampedBase):
         ForeignKey("operations.id", ondelete="SET NULL", name="fk_sessions_operation_id"),
     )
     """Operation the engine attributed this session to (`snare.engine.operations`)."""
+    engagement_strategy: Mapped[EngagementStrategy | None] = mapped_column(
+        pg_enum(EngagementStrategy, "engagement_strategy")
+    )
+    """Engine-assigned engagement (`snare.engine.engagement`); null = none assigned (known
+    actor, lure-exempt client, or analyzed before this existed). Served to sensors by source IP."""
+    engagement_reason: Mapped[str | None] = mapped_column(Text)
+    """Why the engine picked `engagement_strategy` (rule that matched)."""
 
 
 class Operation(TimestampedBase):
@@ -553,7 +561,11 @@ class HandoffCredential(TimestampedBase):
     """Per-session L3 credential issued by `POST /ingest/v1/handoff`. Hashes only."""
 
     __tablename__ = "handoff_credentials"
-    __table_args__ = (Index("ix_handoff_credentials_decoy", "decoy_id"),)
+    __table_args__ = (
+        Index("ix_handoff_credentials_decoy", "decoy_id"),
+        Index("ix_handoff_credentials_target_decoy", "target_decoy_id"),
+        Index("ix_handoff_credentials_parent", "parent_id"),
+    )
 
     workspace_id: Mapped[uuid.UUID] = workspace_fk()
     decoy_id: Mapped[uuid.UUID] = mapped_column(
@@ -584,9 +596,51 @@ class HandoffCredential(TimestampedBase):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     use_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    target_decoy_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="SET NULL")
+    )
+    """Decoy that accepts the credential; null = the issuing decoy (`decoy_id`). Chain
+    credentials whose target was deleted are accepted nowhere."""
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("handoff_credentials.id", ondelete="SET NULL")
+    )
+    """Credential the client presented to obtain this one (breadcrumb chain)."""
+    chain_depth: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    """0 for L2 handoffs; parent depth + 1 for chain credentials."""
 
 
 # --- Detection ---------------------------------------------------------------
+
+
+class LureVariantStat(TimestampedBase):
+    """Performance of one lure variant in a workspace over a recent window. Recomputed in
+    full by the engine's variant sweep (`snare.lures.stats`); never written per event."""
+
+    __tablename__ = "lure_variant_stats"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "layer", "channel", "variant", name="uq_lure_variant_stats_key"
+        ),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = workspace_fk()
+    layer: Mapped[str] = mapped_column(String(8), nullable=False)
+    """`LureLayer` value."""
+    channel: Mapped[str] = mapped_column(String(64), nullable=False)
+    """`LureChannel` value."""
+    variant: Mapped[int] = mapped_column(Integer, nullable=False)
+    impressions: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    """Surfaces served or texts placed (one per event)."""
+    sessions: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    """Distinct sessions exposed to the variant."""
+    conversions: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    """Exposed sessions that converted (per layer: deeper lure, echo, disclosure, use)."""
+    dwell_ms: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    """Sum over sessions of the longest tarpit elapsed time (L4)."""
+    bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    """Tarpit bytes served (L4)."""
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    """Start of the event window these counts cover."""
 
 
 class DetectionRule(TimestampedBase):

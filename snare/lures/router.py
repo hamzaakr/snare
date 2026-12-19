@@ -1,11 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Lure settings routes."""
 
 from fastapi import APIRouter
 
 from snare.auth.dependencies import WorkspaceAdmin, WorkspaceRole
 from snare.db.engine import AsyncDBSession
-from snare.lures.schemas import LureSettingsRead, LureSettingsUpdate
-from snare.lures.service import LureSettingsService
+from snare.lures.schemas import LureSettingsRead, LureSettingsUpdate, LureVariantStatsRead
+from snare.lures.service import LureSettingsService, LureVariantStatsService
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/lure-settings", tags=["lures"])
 
@@ -22,3 +24,10 @@ async def lure_settings_update(
 ) -> LureSettingsRead:
     """Replace the workspace lure settings. Bumps every sensor's `config_version`."""
     return await LureSettingsService(db, role).update(params)
+
+
+@router.get("/variant-stats")
+async def lure_variant_stats(role: WorkspaceRole, db: AsyncDBSession) -> LureVariantStatsRead:
+    """Per (layer, channel) variant performance over the stats window and the variant the
+    bandit serves (null = seeded per decoy)."""
+    return await LureVariantStatsService(db, role).get()

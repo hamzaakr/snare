@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Lure domain types: bank templates, resolved variants, policy violations, settings."""
 
 import ipaddress
@@ -5,7 +7,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from snare.db.enums import LureChannel, LureLayer
+from snare.db.enums import LureChannel, LureLayer, VariantSelection
 from snare.ingest.schemas import (
     LURE_TEXT_MAX,
     LURE_TOKEN_PATTERN,
@@ -23,6 +25,7 @@ __all__ = [
     "LureTemplate",
     "LureVariant",
     "TarpitSettings",
+    "VariantSelection",
     "Violation",
     "ViolationCode",
 ]
@@ -131,6 +134,14 @@ class LureSettings(_Model):
     """Added to `SNARE__LURE_EXEMPT_CIDRS` (never replaces it)."""
     exempt_user_agents: list[str] = Field(default_factory=list, max_length=256)
     """Case-insensitive substrings, added to `SNARE__LURE_EXEMPT_USER_AGENTS`."""
+    variant_selection: VariantSelection = VariantSelection.BANDIT
+    """`bandit`: deterministic UCB1 over recent variant statistics, falling back to the seeded
+    per-decoy pick until a (layer, channel) has enough impressions. `seeded`: always the seeded
+    pick."""
+    engagement: bool = True
+    """Serve the engine's per-session engagement strategies to sensors (`observe` gets plain
+    content, `burn` gets drip and rate limits within the caps). Off: every source gets the
+    default `attribute` behavior."""
 
     @field_validator("exempt_cidrs")
     @classmethod

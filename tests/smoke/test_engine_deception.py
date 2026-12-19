@@ -1,14 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Engine smoke: lure ladder features, scoring bump, fingerprint key, IOC dedupe, deception rules."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from snare.db.enums import IocType, LureLayer
+from snare.db.enums import DecoyCategory, DecoyType, IocType, LureLayer
 from snare.db.models import Event, Session
 from snare.engine import fixtures
 from snare.engine.analysis import analyze_session
+from snare.engine.context import DecoyInfo
 from snare.engine.deception import (
+    HandoffChainLink,
     HandoffRef,
     IocState,
     extract_iocs,
@@ -311,3 +315,50 @@ def test_narrative_quotes_untrusted_claims() -> None:
     assert n.model == "template"
     assert "untrusted" in n.narrative and "claude-sonnet-4" in n.narrative
     assert "L4" in n.narrative and "tokens burned" in n.narrative
+
+
+def test_chain_depth_rule_and_graph() -> None:
+    issuer_id, user_id, target = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    l2 = HandoffRef(uuid.uuid4(), "handoff:l2aaaaaa", "AKIAHANDOFFL2000ABCD", issuer_id)
+    hop = HandoffRef(uuid.uuid4(), "handoff:hop22222", "svc-abcdef", None, chain_depth=2)
+    handoffs = {l2.public_id: l2, hop.public_id: hop}
+    plain = analyze_session([ev(0, credential=l2.public_id)], handoffs=handoffs)
+    assert plain.features.handoff_chain_depth == 0
+    assert DeceptionRuleKey.HONEYTOKEN_CHAIN_FOLLOWED not in {
+        m.rule.spec.key for m in plain.rule_matches
+    }
+    chained = analyze_session(
+        [ev(0, credential=l2.public_id), ev(5, credential="svc-abcdef:pw")], handoffs=handoffs
+    )
+    assert chained.features.handoff_chain_depth == 2
+    assert DeceptionRuleKey.HONEYTOKEN_CHAIN_FOLLOWED in {
+        m.rule.spec.key for m in chained.rule_matches
+    }
+
+    def session(sid: uuid.UUID, lineage: str) -> Session:
+        return Session(id=sid, workspace_id=WS, actor_key=str(sid), first_seen_at=BASE,
+                       last_seen_at=BASE, event_count=1, classification="ai_agent", scores={},
+                       techniques=[], credential_lineage=lineage)  # fmt: skip
+
+    graph = build_workspace_graph(
+        [session(issuer_id, l2.credential_lineage), session(user_id, hop.credential_lineage)],
+        [],
+        decoys=[
+            DecoyInfo(
+                id=target,
+                type=DecoyType.DB_CREDENTIALS,
+                name="ledger db",
+                category=DecoyCategory.CREDENTIAL,
+            )
+        ],
+        handoff_chain=[
+            HandoffChainLink(hop.credential_lineage, l2.credential_lineage, target, issuer_id, 2)
+        ],
+    )
+    edges = {e.id for e in graph.edges}
+    assert (
+        f"credential:{l2.credential_lineage}->credential:{hop.credential_lineage}:pivoted_to"
+        in edges
+    )
+    assert f"actor:{issuer_id}->credential:{hop.credential_lineage}:interacted_with" in edges
+    assert f"credential:{hop.credential_lineage}->decoy:{target}:interacted_with" in edges

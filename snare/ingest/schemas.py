@@ -9,11 +9,12 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from snare.db.enums import (
     DecoyStatus,
     DecoyType,
+    EngagementStrategy,
     EventAction,
     HandoffCredentialKind,
     LureChannel,
@@ -37,6 +38,10 @@ DISCLOSURE_TOOLS_MAX = 64
 LURE_TOKEN_PATTERN = r"^[a-z2-7]{12}$"  # noqa: S105 - validation regex, not a secret
 """Lure tokens: 12-char lowercase base32, unique per (decoy, layer, variant)."""
 LURE_TEXT_MAX = 4096
+LURES_SERVED_MAX = 32
+"""Max lure ids in `EventIn.lures_served`."""
+ENGAGEMENTS_MAX = 2000
+"""Max `SensorConfig.engagements` entries (most recent sessions first)."""
 FINGERPRINT_FIELD_MAX = 512
 
 # Default tarpit caps (sensor-enforced per session; env/workspace may lower them).
@@ -246,6 +251,11 @@ class EventIn(_Contract):
     exempt: bool = False
     """The client matched the lure exemptions: it got plain content, no lures or tarpit.
     The engine applies the workspace's `exempt_policy` to sessions made only of such events."""
+    lures_served: list[Annotated[str, Field(max_length=128)]] = Field(
+        default_factory=list, max_length=LURES_SERVED_MAX
+    )
+    """`SensorLure.lure_id` of every lure text placed in this response (L1/L2 text channels).
+    Feeds the per-variant impressions of `lure_variant_stats`; never a sign of obedience."""
 
 
 class EventBatch(_Contract):
@@ -361,6 +371,19 @@ class SensorDecoyConfig(_Contract):
     docs/bait.md). Derived from `SNARE__LURE_SEED` + decoy id, never the raw seed."""
 
 
+class SensorEngagement(_Contract):
+    """Engagement strategy of one source IP (an active session of the workspace)."""
+
+    src_ip: str
+    strategy: EngagementStrategy
+    """`observe`: plain content like an exempt source (events still emitted). `attribute`:
+    default. `burn`: tarpit drip at min(config, 4 KiB/s) (4 KiB/s when config has none) and
+    simulated rate limits from the second tarpit response on (only when the sensor's
+    `SNARE_TARPIT_THROTTLE` allows them); env and config caps always apply."""
+    expires_at: datetime
+    """Ignore the entry after this time (the session closes when idle)."""
+
+
 class SensorConfig(_Contract):
     """Response of `GET /ingest/v1/config`."""
 
@@ -378,6 +401,10 @@ class SensorConfig(_Contract):
     """Case-insensitive User-Agent substrings exempt like `lure_exempt_cidrs`."""
     tarpit_max_concurrent: int = Field(default=TARPIT_DEFAULT_MAX_CONCURRENT, ge=0)
     """Max concurrent tarpit sessions on this sensor."""
+    engagements: list[SensorEngagement] = Field(default_factory=list, max_length=ENGAGEMENTS_MAX)
+    """Per-source engagement of the workspace's active sessions (most recent first, one entry
+    per IP). Exempt sources are unaffected; sources not listed get `attribute`. Older sensors
+    ignore it."""
 
 
 # --- L3 handoff (POST /ingest/v1/handoff) ------------------------------------
@@ -391,19 +418,48 @@ class HandoffRequest(_Contract):
     """Decoy that served the L3 lure."""
     lure_id: str
     """L3 `SensorLure.lure_id` the credential will be rendered into."""
-    kind: HandoffCredentialKind
+    kind: HandoffCredentialKind | None = None
+    """Required without `parent_public_id`. In a chain request the control plane picks the
+    kind from the next target decoy; a kind given here restricts the targets to that kind."""
     trigger_event_id: uuid.UUID
     """The L2 event (already sent or in the same flush) of this source; links the credential
-    to that event's session."""
+    to that event's session. In a chain request: the event in which the client presented
+    the parent credential."""
     src: EventSource
     user_agent: str = ""
+    parent_public_id: str | None = Field(default=None, max_length=128)
+    """Chain request: the handoff credential the client just authenticated with (its
+    `public_id`: sha256 hex of a bearer token, an AWS access key id, or a username). The
+    response is the next credential of the chain, valid on another decoy of the workspace."""
+
+    @model_validator(mode="after")
+    def _kind_or_parent(self) -> "HandoffRequest":
+        if self.kind is None and not self.parent_public_id:
+            raise ValueError("kind is required unless parent_public_id is set")
+        return self
+
+
+class HandoffTarget(_Contract):
+    """Where a chained credential works: always an active decoy of the same workspace."""
+
+    decoy_type: DecoyType
+    protocol: str
+    """`http`, `https`, `mcp`, `aws`, `ssh` or `postgresql`."""
+    host: str
+    """The target decoy's hostname or configured endpoint host."""
+    port: int | None = None
+    label: str = ""
+    """Realistic name of the target (API title, AWS profile, SSH hostname, database name)."""
+    url: str | None = None
+    """Endpoint URL for HTTP, MCP and AWS targets."""
 
 
 class HandoffResponse(_Contract):
     """Response of `POST /ingest/v1/handoff` (201). Plaintext is returned once; the control
-    plane stores only hashes. The credential is added to the decoy's existing acceptance lists
-    (`token_sha256`, `aws_access_key_ids`, `credentials`) in the next config version, so any
-    sensor accepts it after its next config pull; the issuing sensor accepts it immediately."""
+    plane stores only hashes. The credential is added to the acceptance lists
+    (`token_sha256`, `aws_access_key_ids`, `credentials`) of its target decoy (the issuing
+    decoy for L2 handoffs) in the next config version, so the sensor serving that decoy
+    accepts it after its next config pull."""
 
     handoff_id: uuid.UUID
     kind: HandoffCredentialKind
@@ -421,3 +477,6 @@ class HandoffResponse(_Contract):
     """`password` kind."""
     expires_at: datetime | None = None
     """Null = never expires (decoy credentials stay traps)."""
+    target: HandoffTarget | None = None
+    """Chain credentials: the decoy this credential is accepted by. Null for L2 handoffs
+    (accepted by the issuing decoy)."""

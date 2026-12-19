@@ -40,7 +40,7 @@ All sensor settings are environment variables (read in
 | `SNARE_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain of bait hosts and URLs. Set it explicitly. See [bait.md](../bait.md). |
 | `SNARE_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
 | `SNARE_TARPIT_MAX_BYTES`, `SNARE_TARPIT_MAX_SECONDS`, `SNARE_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
-| `SNARE_TARPIT_THROTTLE` | yes | yes | `true` | Simulated `429` + `Retry-After` on deep tarpit pages and export job polls (one 20 s window in four). `false` turns it off |
+| `SNARE_TARPIT_THROTTLE` | yes | yes | `true` | Simulated `429` + `Retry-After` on deep tarpit pages and export job polls (one 20 s window in four; from the second page for sources with the `burn` engagement strategy, see `docs/engagement.md`). `false` turns it off, for every strategy |
 | `SNARE_TARPIT_REDIS_URL` | yes | yes | empty | `redis://` or `rediss://` URL. Set it when several replicas serve the same decoys so tarpit quotas and the concurrent-session cap are shared. Empty keeps them per process. If Redis is unreachable, tarpits are refused (fail closed) and decoys answer normally |
 | `SNARE_TARPIT_REDIS_PREFIX` | yes | yes | `{snare:tarpit}:` | Key prefix. Replicas with the same Redis and prefix share one set of caps |
 | `SNARE_TRUSTED_PROXY_CIDRS` | yes | no | empty | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is honored. Empty means the TCP peer is the source and the header is ignored, so clients cannot forge their address |

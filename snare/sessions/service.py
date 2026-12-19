@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Session read service + graph/narrative orchestration (engine does the heavy lifting)."""
 
 import builtins
@@ -86,11 +88,18 @@ class SessionService(BaseWorkspaceService):
 
         row = await self._row(session_id)
         decoys = await self._decoy_infos()
-        from snare.engine.deception_store import handoff_issuers
+        from snare.engine.deception_store import handoff_chain, handoff_issuers
 
         issuers = await handoff_issuers(self.session, self.workspace_id, [row.credential_lineage])
+        chain = await handoff_chain(
+            self.session, self.workspace_id, [row.id], [row.credential_lineage]
+        )
         return build_session_graph(
-            row, await self._events(session_id), decoys=decoys, handoff_issuers=issuers
+            row,
+            await self._events(session_id),
+            decoys=decoys,
+            handoff_issuers=issuers,
+            handoff_chain=chain,
         )
 
     async def _decoy_infos(self) -> builtins.list[DecoyInfo]:

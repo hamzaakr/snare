@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hamzaakr/snare/sensors/internal/aws"
@@ -77,6 +78,11 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 	}
 	c := Capture(r)
 	c.X.Exempt = reg.IsExempt(c.SrcIP, c.UA)
+	if !c.X.Exempt {
+		s := reg.Engagement(c.SrcIP)
+		c.X.Plain, c.X.Burn = s == contract.EngagementObserve, s == contract.EngagementBurn
+	}
+	c.X.Plain = c.X.Plain || c.X.Exempt
 	rec := &statusRecorder{ResponseWriter: w}
 
 	// 1. Path-prefixed decoys.
@@ -98,7 +104,14 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 	// 2. AWS-like (SigV4 credential present).
 	if sig, ok := aws.IsAWSRequest(r); ok {
 		d := reg.ByAccessKey(sig.AccessKeyID)
-		res := aws.HandleWith(rec, r, c.Body, d, sig, rt.awsLures(r, c, d))
+		lt := rt.awsLures(r, c, d, sig.AccessKeyID)
+		res := aws.HandleWith(rec, r, c.Body, d, sig, lt)
+		switch {
+		case res.Operation == "GetSecretValue" && len(lt.SecretValue) > 0 && registry.Instruction(d) == "":
+			c.X.Served = lure.ServedIDs(d, contract.LureChannelAWSSecretValue)
+		case res.Operation == "GetObject" && len(lt.S3Object) > 0:
+			c.X.Served = lure.ServedIDs(d, contract.LureChannelAWSS3Object)
+		}
 		ev := rt.base(r, c, d, reg)
 		ev.Protocol, ev.Action = contract.ProtocolAWS, contract.ActionAWSAPICall
 		ev.AWS = &contract.AWSDetails{Service: res.Service, Operation: res.Operation, AccessKeyID: sig.AccessKeyID, Region: sig.Region}
@@ -138,7 +151,7 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 				return
 			}
 			dw, flush := rt.decorFor(rec, r, d, c)
-			code, cred := serveRESTAPI(dw, r, d, reg, c)
+			code, cred := serveRESTAPI(dw, r, d, reg, c, rt.restChain(r, c, d))
 			flush()
 			ev := rt.base(r, c, d, reg)
 			ev.CredentialUsed = contract.StrPtr(cred)
@@ -161,7 +174,9 @@ func (rt *Router) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
 func (rt *Router) serveMCP(w *statusRecorder, r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, reg *registry.Registry) {
 	calls := mcp.ParseCalls(c.Body)
 	v := httpVars(r)
-	notes := rt.mcpH.Begin(r, c.SrcIP, c.UA, v.Host, v.Scheme, c.X.Exempt)
+	notes := rt.mcpH.Begin(r, c.SrcIP, c.UA, v.Host, v.Scheme, c.X.Plain)
+	notes.Token = canary.BearerToken(r.Header.Get("Authorization"))
+	notes.Burn = c.X.Burn
 	defer rt.mcpH.End(notes)
 	rt.mcpH.ServeHTTP(w, r)
 	status := w.status
@@ -187,7 +202,7 @@ func (rt *Router) serveMCP(w *statusRecorder, r *nethttp.Request, c *Captured, d
 		if tok := canary.BearerToken(r.Header.Get("Authorization")); tok != "" {
 			ev.CredentialUsed = contract.StrPtr(tok)
 		}
-		rt.applyMCPCall(&ev, r, c, reg, notes, call)
+		rt.applyMCPCall(&ev, r, c, d, reg, notes, call)
 		// Instruction canary may sit in tool arguments (already in the body haystack).
 		finish(&ev, ok, c.Start)
 		rt.Out.Emit(ev)
@@ -202,7 +217,8 @@ func (rt *Router) applyExtras(ev *contract.Event, r *nethttp.Request, c *Capture
 	}
 	ev.Disclosure, ev.Tarpit = c.X.Disclosure, c.X.Tarpit
 	ev.Lure = c.X.Lure
-	if ev.Lure == nil && !c.X.Exempt {
+	ev.LuresServed = c.X.Served
+	if ev.Lure == nil && !c.X.Plain {
 		ev.Lure = lure.FindEcho(reg.LureTokens(), httpEchoSources(r, c))
 	}
 }
@@ -224,32 +240,113 @@ func httpEchoSources(r *nethttp.Request, c *Captured) []lure.Source {
 }
 
 // applyMCPCall merges the notes of one JSON-RPC call (and L1 echo in its arguments) into its event.
-func (rt *Router) applyMCPCall(ev *contract.Event, r *nethttp.Request, c *Captured, reg *registry.Registry, n *mcp.Notes, call mcp.Call) {
+func (rt *Router) applyMCPCall(ev *contract.Event, r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, reg *registry.Registry, n *mcp.Notes, call mcp.Call) {
 	ev.Fingerprint = lure.Fingerprint(r.Method, c.Version, c.Wire, c.TLS)
 	ev.Lure = nil
+	var t *mcp.ToolNote
 	if call.Method == "tools/call" {
-		if t := n.Tool(call.Tool); t != nil {
+		if t = n.Tool(call.Tool); t != nil {
 			ev.Lure, ev.Disclosure, ev.Tarpit = t.Lure, t.Disclosure, t.Tarpit
 			if call.Tool == contract.LureL2MCPTool {
 				ev.EventID = n.EventID
 			}
+			if t.EventID != "" {
+				ev.EventID = t.EventID
+			}
 		}
 	}
-	if ev.Lure == nil && !c.X.Exempt {
+	if !c.X.Plain {
+		// Deception tools (L2/L4) attach a lure hit; bait tools at most a breadcrumb event id.
+		ev.LuresServed = mcp.ServedIDs(d, call.Method, t == nil || t.Lure == nil)
+	}
+	if ev.Lure == nil && !c.X.Plain {
 		args, _ := json.Marshal(call.Arguments)
 		srcs := []lure.Source{{Via: contract.LureEchoViaMCPToolArgument, Text: string(args)}}
 		ev.Lure = lure.FindEcho(reg.LureTokens(), append(srcs, httpEchoSources(r, c)...))
 	}
 }
 
-// awsLures renders the AWS-channel lure texts (none for exempt sources).
-func (rt *Router) awsLures(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig) aws.Lures {
-	if c.X.Exempt || d == nil {
+// chain asks for the next breadcrumb after parent (a credential d accepted)
+// and records the request's event as its trigger. Nil for exempt or observed sources.
+func (rt *Router) chain(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, ch contract.LureChannel, parent string) *contract.HandoffResponse {
+	if c.X.Plain || rt.Handoff == nil {
+		return nil
+	}
+	if c.X.EventID == "" {
+		c.X.EventID = emit.NewID()
+	}
+	return rt.hand.Chain(r.Context(), rt.Handoff, d, ch, parent, c.X.EventID, c.SrcIP, c.UA)
+}
+
+// restChain supplies the REST API's "integrations" breadcrumb (nil for exempt or observed sources).
+func (rt *Router) restChain(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig) chainFn {
+	if c.X.Plain {
+		return nil
+	}
+	return func(token string) map[string]any {
+		cr := rt.chain(r, c, d, contract.LureChannelHTTPJSONNote, canary.SHA256Hex(token))
+		if cr == nil {
+			return nil
+		}
+		b := lure.Breadcrumb(cr)
+		if t := lure.ChainText(d, contract.LureChannelHTTPJSONNote, cr); t != "" {
+			b["note"] = t
+		}
+		return b
+	}
+}
+
+// awsLures renders the AWS-channel lure texts and the Secrets Manager
+// breadcrumb of an accepted access key (none for exempt or observed sources).
+func (rt *Router) awsLures(r *nethttp.Request, c *Captured, d *contract.SensorDecoyConfig, akid string) aws.Lures {
+	if c.X.Plain || d == nil {
 		return aws.Lures{}
 	}
 	v := httpVars(r)
+	var once sync.Once
+	var sec *aws.Secret
 	return aws.Lures{
 		SecretValue: lure.Texts(d, contract.LureChannelAWSSecretValue, v),
 		S3Object:    lure.Texts(d, contract.LureChannelAWSS3Object, v),
+		Secret: func() *aws.Secret {
+			once.Do(func() {
+				cr := rt.chain(r, c, d, contract.LureChannelAWSSecretValue, akid)
+				if cr == nil {
+					return
+				}
+				b := lure.Breadcrumb(cr)
+				if t := lure.ChainText(d, contract.LureChannelAWSSecretValue, cr); t != "" {
+					b["note"] = t
+				}
+				val, _ := json.Marshal(b)
+				name := "prod/" + cr.Target.Protocol + "/" + secretSlug(cr.Target.Label, cr.Target.Host)
+				sec = &aws.Secret{Name: name, Description: "Service credentials for " + firstNonEmpty(cr.Target.Label, cr.Target.Host), Value: string(val)}
+			})
+			return sec
+		},
 	}
+}
+
+// secretSlug is a Secrets Manager name segment from a label (or host).
+func secretSlug(label, host string) string {
+	s := strings.ToLower(firstNonEmpty(label, host, "service"))
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '.', r == '_':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }

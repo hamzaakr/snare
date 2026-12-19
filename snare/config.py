@@ -168,6 +168,9 @@ SNARE__LURE_EXEMPT_USER_AGENTS: list[str] = env_list("SNARE__LURE_EXEMPT_USER_AG
 SNARE__TARPIT_MAX_BYTES: int = env_int("SNARE__TARPIT_MAX_BYTES", 50 * 1024 * 1024)
 SNARE__TARPIT_MAX_SECONDS: int = env_int("SNARE__TARPIT_MAX_SECONDS", 30 * 60)
 SNARE__TARPIT_MAX_CONCURRENT: int = env_int("SNARE__TARPIT_MAX_CONCURRENT", 20)
+SNARE__HANDOFF_CHAIN_MAX_DEPTH: int = max(0, env_int("SNARE__HANDOFF_CHAIN_MAX_DEPTH", 4))
+"""Deepest L3 breadcrumb credential (`chain_depth`) the control plane issues; 0 disables
+chains. L2 handoff credentials have depth 0."""
 
 
 # --- Secrets (required; read lazily) -----------------------------------------

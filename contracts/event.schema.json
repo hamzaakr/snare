@@ -183,6 +183,16 @@
       "description": "The client matched the lure exemptions: it got plain content, no lures or tarpit.\nThe engine applies the workspace's `exempt_policy` to sessions made only of such events.",
       "title": "Exempt",
       "type": "boolean"
+    },
+    "lures_served": {
+      "description": "`SensorLure.lure_id` of every lure text placed in this response (L1/L2 text channels).\nFeeds the per-variant impressions of `lure_variant_stats`; never a sign of obedience.",
+      "items": {
+        "maxLength": 128,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Lures Served",
+      "type": "array"
     }
   },
   "required": [
@@ -438,6 +448,16 @@
       "title": "Disclosure",
       "type": "object"
     },
+    "EngagementStrategy": {
+      "description": "Per-session engagement the engine assigns (`sessions.engagement_strategy`) and sensors\napply by source IP (`SensorConfig.engagements`). Only modulates decoy content, within caps.",
+      "enum": [
+        "observe",
+        "attribute",
+        "burn"
+      ],
+      "title": "EngagementStrategy",
+      "type": "string"
+    },
     "EventAction": {
       "description": "Normalized action of an event. Prefix matches the protocol.",
       "enum": [
@@ -517,10 +537,19 @@
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/HandoffCredentialKind"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandoffCredentialKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required without `parent_public_id`. In a chain request the control plane picks the\nkind from the next target decoy; a kind given here restricts the targets to that kind."
         },
         "trigger_event_id": {
-          "description": "The L2 event (already sent or in the same flush) of this source; links the credential\nto that event's session.",
+          "description": "The L2 event (already sent or in the same flush) of this source; links the credential\nto that event's session. In a chain request: the event in which the client presented\nthe parent credential.",
           "format": "uuid",
           "title": "Trigger Event Id",
           "type": "string"
@@ -532,12 +561,25 @@
           "default": "",
           "title": "User Agent",
           "type": "string"
+        },
+        "parent_public_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chain request: the handoff credential the client just authenticated with (its\n`public_id`: sha256 hex of a bearer token, an AWS access key id, or a username). The\nresponse is the next credential of the chain, valid on another decoy of the workspace.",
+          "title": "Parent Public Id"
         }
       },
       "required": [
         "canary_id",
         "lure_id",
-        "kind",
         "trigger_event_id",
         "src"
       ],
@@ -545,7 +587,7 @@
       "type": "object"
     },
     "HandoffResponse": {
-      "description": "Response of `POST /ingest/v1/handoff` (201). Plaintext is returned once; the control\nplane stores only hashes. The credential is added to the decoy's existing acceptance lists\n(`token_sha256`, `aws_access_key_ids`, `credentials`) in the next config version, so any\nsensor accepts it after its next config pull; the issuing sensor accepts it immediately.",
+      "description": "Response of `POST /ingest/v1/handoff` (201). Plaintext is returned once; the control\nplane stores only hashes. The credential is added to the acceptance lists\n(`token_sha256`, `aws_access_key_ids`, `credentials`) of its target decoy (the issuing\ndecoy for L2 handoffs) in the next config version, so the sensor serving that decoy\naccepts it after its next config pull.",
       "properties": {
         "handoff_id": {
           "format": "uuid",
@@ -638,6 +680,18 @@
           "default": null,
           "description": "Null = never expires (decoy credentials stay traps).",
           "title": "Expires At"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandoffTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chain credentials: the decoy this credential is accepted by. Null for L2 handoffs\n(accepted by the issuing decoy)."
         }
       },
       "required": [
@@ -646,6 +700,62 @@
         "credential_lineage"
       ],
       "title": "HandoffResponse",
+      "type": "object"
+    },
+    "HandoffTarget": {
+      "description": "Where a chained credential works: always an active decoy of the same workspace.",
+      "properties": {
+        "decoy_type": {
+          "$ref": "#/$defs/DecoyType"
+        },
+        "protocol": {
+          "description": "`http`, `https`, `mcp`, `aws`, `ssh` or `postgresql`.",
+          "title": "Protocol",
+          "type": "string"
+        },
+        "host": {
+          "description": "The target decoy's hostname or configured endpoint host.",
+          "title": "Host",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "label": {
+          "default": "",
+          "description": "Realistic name of the target (API title, AWS profile, SSH hostname, database name).",
+          "title": "Label",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Endpoint URL for HTTP, MCP and AWS targets.",
+          "title": "Url"
+        }
+      },
+      "required": [
+        "decoy_type",
+        "protocol",
+        "host"
+      ],
+      "title": "HandoffTarget",
       "type": "object"
     },
     "HeartbeatRequest": {
@@ -1060,6 +1170,15 @@
           "minimum": 0,
           "title": "Tarpit Max Concurrent",
           "type": "integer"
+        },
+        "engagements": {
+          "description": "Per-source engagement of the workspace's active sessions (most recent first, one entry\nper IP). Exempt sources are unaffected; sources not listed get `attribute`. Older sensors\nignore it.",
+          "items": {
+            "$ref": "#/$defs/SensorEngagement"
+          },
+          "maxItems": 2000,
+          "title": "Engagements",
+          "type": "array"
         }
       },
       "required": [
@@ -1215,6 +1334,32 @@
         "name"
       ],
       "title": "SensorDecoyConfig",
+      "type": "object"
+    },
+    "SensorEngagement": {
+      "description": "Engagement strategy of one source IP (an active session of the workspace).",
+      "properties": {
+        "src_ip": {
+          "title": "Src Ip",
+          "type": "string"
+        },
+        "strategy": {
+          "$ref": "#/$defs/EngagementStrategy",
+          "description": "`observe`: plain content like an exempt source (events still emitted). `attribute`:\ndefault. `burn`: tarpit drip at min(config, 4 KiB/s) (4 KiB/s when config has none) and\nsimulated rate limits from the second tarpit response on (only when the sensor's\n`SNARE_TARPIT_THROTTLE` allows them); env and config caps always apply."
+        },
+        "expires_at": {
+          "description": "Ignore the entry after this time (the session closes when idle).",
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "src_ip",
+        "strategy",
+        "expires_at"
+      ],
+      "title": "SensorEngagement",
       "type": "object"
     },
     "SensorKind": {
