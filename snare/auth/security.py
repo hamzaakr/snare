@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Token, password and signature primitives shared by auth, ingest and generators."""
 
 import hashlib
@@ -14,7 +16,7 @@ from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from snare import config
 
 API_KEY_PREFIX = "dk_"
-SENSOR_TOKEN_PREFIX = "ds_"
+SENSOR_TOKEN_PREFIX = "ds_"  # noqa: S105 - public token prefix, not a secret
 SIGNATURE_HEADER = "X-Snare-Signature"
 SIGNATURE_SCHEME = "sha256="
 

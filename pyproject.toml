@@ -48,8 +48,28 @@ target-version = "py312"
 extend-exclude = ["frontend", "sensors", "lab/runs"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF", "S"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert and use fixed demo credentials by design.
+"tests/**" = ["S101", "S105", "S106"]
+"lab/runner/tests/**" = ["S101", "S311"]
+# Demo/seed scripts: fixed fictional credentials and non-crypto randomness for fake data.
+"scripts/**" = ["S101", "S105", "S311"]
+# Enum labels and field names (API_TOKEN, PASSWORD, ...) are kinds of bait, not secrets.
+"snare/db/enums.py" = ["S105"]
+# ClickHouse SQL is composed from module constants only; every value is a query parameter.
+"snare/analytics/queries.py" = ["S608"]
+"snare/decoys/types.py" = ["S105"]
+# Lab runner drives `docker` with a fixed argv list (no shell) against the isolated range.
+"lab/runner/snare_lab/run.py" = ["S603", "S607"]
+"lab/runner/snare_lab/offline.py" = ["S106"]
+# Synthetic lab traffic: seeded non-crypto randomness is the point (deterministic plans).
+"lab/runner/snare_lab/traffic/*.py" = ["S311"]
+# Honeynet cell images: stdlib apps run only inside a sandboxed cell with no egress; the web
+# app is intentionally weak (command injection by design, see docs/honeynet.md).
+"deployments/honeynet/images/**" = ["S104", "S108", "S602", "S603", "S606", "S607"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["snare"]
