@@ -78,6 +78,52 @@ SNARE__SESSION_COOKIE_NAME: str = "snare_session"
 SNARE__COOKIE_SECURE: bool = env_bool("SNARE__COOKIE_SECURE", False)
 SNARE__ALLOW_REGISTRATION: bool = env_bool("SNARE__ALLOW_REGISTRATION", True)
 
+# --- Single sign-on: account matching and roles (OIDC and SAML) --------------
+SNARE__SSO_ALLOWED_DOMAINS: list[str] = [
+    d.lower() for d in env_list("SNARE__SSO_ALLOWED_DOMAINS", [])
+]
+"""Email domains allowed to sign in with SSO (empty: any domain the IdP vouches for)."""
+SNARE__SSO_DEFAULT_ORG: str = os.environ.get("SNARE__SSO_DEFAULT_ORG") or ""
+"""Organization slug SSO users join on first sign-in. Empty: only existing users may sign in."""
+SNARE__SSO_DEFAULT_ROLE: str = os.environ.get("SNARE__SSO_DEFAULT_ROLE") or "viewer"
+SNARE__SSO_ROLE_MAP: list[str] = env_list("SNARE__SSO_ROLE_MAP", [])
+"""`group=role` pairs (roles: viewer, analyst, admin) applied to the default organization on
+every SSO sign-in; the highest matching role wins. `owner` is never granted by SSO."""
+
+# --- Single sign-on: OpenID Connect (authorization code + PKCE) --------------
+SNARE__OIDC_ISSUER: str = (os.environ.get("SNARE__OIDC_ISSUER") or "").rstrip("/")
+"""IdP issuer URL (`/.well-known/openid-configuration` is appended). Empty disables SSO."""
+SNARE__OIDC_CLIENT_ID: str = os.environ.get("SNARE__OIDC_CLIENT_ID") or ""
+SNARE__OIDC_PROVIDER_NAME: str = os.environ.get("SNARE__OIDC_PROVIDER_NAME") or "SSO"
+"""Label of the sign-in button."""
+SNARE__OIDC_REDIRECT_URI: str = (
+    os.environ.get("SNARE__OIDC_REDIRECT_URI") or f"{SNARE__API_URL}/v1/auth/oidc/callback"
+)
+SNARE__OIDC_DISCOVERY_URL: str = os.environ.get("SNARE__OIDC_DISCOVERY_URL") or ""
+"""Where the API fetches the discovery document when the issuer URL is not reachable from
+the API (e.g. the IdP's in-cluster address). The document's `issuer` must still equal
+`SNARE__OIDC_ISSUER`. Empty: `<issuer>/.well-known/openid-configuration`."""
+SNARE__OIDC_SCOPES: str = os.environ.get("SNARE__OIDC_SCOPES") or "openid email profile"
+SNARE__OIDC_GROUPS_CLAIM: str = os.environ.get("SNARE__OIDC_GROUPS_CLAIM") or "groups"
+
+# --- Single sign-on: SAML 2.0 (SP-initiated, HTTP-Redirect + HTTP-POST) ------
+SNARE__SAML_IDP_ENTITY_ID: str = os.environ.get("SNARE__SAML_IDP_ENTITY_ID") or ""
+"""IdP entity ID (`Issuer` of its assertions). Empty disables SAML."""
+SNARE__SAML_IDP_SSO_URL: str = os.environ.get("SNARE__SAML_IDP_SSO_URL") or ""
+"""IdP single sign-on URL for the HTTP-Redirect binding."""
+SNARE__SAML_IDP_CERT: str = os.environ.get("SNARE__SAML_IDP_CERT") or ""
+"""IdP signing certificate(s), PEM (several during rotation; `\\n` escapes accepted)."""
+SNARE__SAML_PROVIDER_NAME: str = os.environ.get("SNARE__SAML_PROVIDER_NAME") or "SAML"
+SNARE__SAML_SP_ENTITY_ID: str = (
+    os.environ.get("SNARE__SAML_SP_ENTITY_ID") or f"{SNARE__API_URL}/v1/auth/saml/metadata"
+)
+SNARE__SAML_ACS_URL: str = (
+    os.environ.get("SNARE__SAML_ACS_URL") or f"{SNARE__API_URL}/v1/auth/saml/acs"
+)
+SNARE__SAML_EMAIL_ATTRIBUTE: str = os.environ.get("SNARE__SAML_EMAIL_ATTRIBUTE") or "email"
+SNARE__SAML_NAME_ATTRIBUTE: str = os.environ.get("SNARE__SAML_NAME_ATTRIBUTE") or "name"
+SNARE__SAML_GROUPS_ATTRIBUTE: str = os.environ.get("SNARE__SAML_GROUPS_ATTRIBUTE") or "groups"
+
 # --- Engine ------------------------------------------------------------------
 SNARE__SESSION_GAP_SECONDS: int = env_int("SNARE__SESSION_GAP_SECONDS", 30 * 60)
 SNARE__SESSION_MAX_EVENTS_FOR_FEATURES: int = env_int("SNARE__SESSION_MAX_EVENTS_FOR_FEATURES", 500)
@@ -129,6 +175,11 @@ SNARE__TARPIT_MAX_CONCURRENT: int = env_int("SNARE__TARPIT_MAX_CONCURRENT", 20)
 def jwt_secret() -> str:
     """`SNARE__JWT_SECRET`: HS256 signing key for user session JWTs."""
     return _require("SNARE__JWT_SECRET")
+
+
+def oidc_client_secret() -> str:
+    """`SNARE__OIDC_CLIENT_SECRET` (empty for public clients that rely on PKCE only)."""
+    return os.environ.get("SNARE__OIDC_CLIENT_SECRET") or ""
 
 
 @cache

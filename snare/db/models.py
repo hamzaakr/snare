@@ -119,6 +119,12 @@ class User(TimestampedBase):
         Boolean, nullable=False, server_default=text("false")
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sso_issuer: Mapped[str | None] = mapped_column(String(512))
+    sso_subject: Mapped[str | None] = mapped_column(String(255))
+    """Stable IdP identity linked on the first SSO sign-in: OIDC `iss`/`sub`, or the SAML
+    IdP entity ID and NameID."""
+
+    __table_args__ = (UniqueConstraint("sso_issuer", "sso_subject", name="uq_users_sso_identity"),)
 
 
 class Membership(TimestampedBase):
@@ -353,8 +359,8 @@ class Event(TimestampedBase):
     decoy_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("decoys.id", ondelete="SET NULL")
     )
-    sensor_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="CASCADE"), nullable=False
+    sensor_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="SET NULL")
     )
     session_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")

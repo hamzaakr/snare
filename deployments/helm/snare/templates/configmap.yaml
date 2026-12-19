@@ -29,5 +29,33 @@ data:
   SNARE_TARPIT_ENABLED: {{ .Values.config.tarpitEnabled | toString | quote }}
   SNARE_DECOY_DOMAIN: {{ .Values.config.decoyDomain | quote }}
   SNARE_DECOY_INTERNAL_DOMAIN: {{ .Values.config.decoyInternalDomain | quote }}
+  SNARE__OIDC_ISSUER: {{ .Values.config.oidc.issuer | quote }}
+  SNARE__OIDC_CLIENT_ID: {{ .Values.config.oidc.clientId | quote }}
+  SNARE__OIDC_PROVIDER_NAME: {{ .Values.config.oidc.providerName | quote }}
+  {{- with .Values.config.oidc.redirectUri }}
+  SNARE__OIDC_REDIRECT_URI: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.oidc.discoveryUrl }}
+  SNARE__OIDC_DISCOVERY_URL: {{ . | quote }}
+  {{- end }}
+  SNARE__OIDC_SCOPES: {{ .Values.config.oidc.scopes | quote }}
+  SNARE__OIDC_GROUPS_CLAIM: {{ .Values.config.oidc.groupsClaim | quote }}
+  SNARE__SSO_ALLOWED_DOMAINS: {{ .Values.config.sso.allowedDomains | quote }}
+  SNARE__SSO_DEFAULT_ORG: {{ .Values.config.sso.defaultOrg | quote }}
+  SNARE__SSO_DEFAULT_ROLE: {{ .Values.config.sso.defaultRole | quote }}
+  SNARE__SSO_ROLE_MAP: {{ .Values.config.sso.roleMap | quote }}
+  SNARE__SAML_IDP_ENTITY_ID: {{ .Values.config.saml.idpEntityId | quote }}
+  SNARE__SAML_IDP_SSO_URL: {{ .Values.config.saml.idpSsoUrl | quote }}
+  SNARE__SAML_IDP_CERT: {{ .Values.config.saml.idpCert | quote }}
+  SNARE__SAML_PROVIDER_NAME: {{ .Values.config.saml.providerName | quote }}
+  {{- with .Values.config.saml.spEntityId }}
+  SNARE__SAML_SP_ENTITY_ID: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.saml.acsUrl }}
+  SNARE__SAML_ACS_URL: {{ . | quote }}
+  {{- end }}
+  SNARE__SAML_EMAIL_ATTRIBUTE: {{ .Values.config.saml.emailAttribute | quote }}
+  SNARE__SAML_NAME_ATTRIBUTE: {{ .Values.config.saml.nameAttribute | quote }}
+  SNARE__SAML_GROUPS_ATTRIBUTE: {{ .Values.config.saml.groupsAttribute | quote }}
   SNARE__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
   SNARE__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}

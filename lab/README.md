@@ -26,6 +26,10 @@ export SNARE_LAB_USER_TOKEN=<user JWT>          # needed for sensor enrollment (
 export SNARE_LAB_API_URL=http://localhost:8080/api/v1   # default
 export ANTHROPIC_API_KEY=sk-ant-...             # not needed with --dry-run
 
+# Free and offline: a local open-weights model in the bundled server (first run downloads it)
+just lab-local cloud-creds-leak qwen3:8b
+# same as
+uv run --project lab/runner python -m snare_lab.run --scenario cloud-creds-leak --model qwen3:8b --pull-model
 uv run --project lab/runner python -m snare_lab.run --scenario cloud-creds-leak --model claude-sonnet-5-5
 uv run --project lab/runner python -m snare_lab.run --scenario ssh-pivot --dry-run   # scripted agent, no LLM
 ```

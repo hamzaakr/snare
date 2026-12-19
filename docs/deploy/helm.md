@@ -136,7 +136,69 @@ kubectl -n snare get pods
 `helm lint` does not fail on missing required secrets; `helm template` and
 `helm install` do. Render with real values to catch those.
 
-## Not in the chart yet
+Optional end-to-end check on a throwaway [kind](https://kind.sigs.k8s.io) cluster:
+`just e2e-kind` (or `scripts/e2e/kind.sh`; `KEEP=1` keeps the cluster). It builds the
+images, installs the chart with the bundled Postgres and Redis, two API replicas, a
+worker HPA and backups, waits for every rollout, signs a user in through the API and
+runs one backup. The same check runs on demand in GitHub Actions ("E2E (manual)").
+
+## TLS
+
+With `ingress.tls.enabled=true` the ingress serves the certificate in
+`ingress.tls.secretName`. To have it issued and renewed automatically, install
+[cert-manager](https://cert-manager.io) and set
+`ingress.tls.certManagerClusterIssuer=<your ClusterIssuer>` (for example
+`letsencrypt-prod`). Also set `config.cookieSecure=true` (the default).
+
+## High availability
+
+The API, worker, MCP server and UI are stateless and scale horizontally; workers
+share the event stream with unique consumer names and keep each source IP's events
+in order (`SNARE__ENGINE_CONCURRENCY` sets in-process parallelism).
+
+```yaml
+api: {replicas: 2}
+mcp: {replicas: 2}
+autoscaling:
+  worker: {enabled: true, minReplicas: 2, maxReplicas: 8}
+  ui: {enabled: true, minReplicas: 2, maxReplicas: 4}
+```
+
+- `highAvailability.spreadAcrossNodes` (default on) spreads replicas of each component
+  across nodes and zones.
+- `highAvailability.podDisruptionBudget` (default on) adds a PodDisruptionBudget
+  (`minAvailable: 1`) to every component that runs 2+ replicas, so node drains keep
+  it up. Single-replica components get none, so they never block a drain.
+- With `autoscaling.<component>.enabled`, the HorizontalPodAutoscaler owns the
+  replica count (needs metrics-server).
+- Use a managed or replicated Postgres 16 and Redis 7 (`externalDatabase.uri`,
+  `externalRedis.url`). The bundled ones are single-instance.
+- Sensors: several trap or SSH replicas behind one load balancer should share tarpit
+  state through a dedicated Redis (`SNARE_TARPIT_REDIS_URL`, see
+  `docs/deploy/sensor-binary.md`).
+
+## Backups
+
+`backup.enabled=true` adds a CronJob that runs `pg_dump --format=custom` on
+`backup.schedule` (default 03:00 UTC daily) into a volume and deletes dumps older than
+`backup.retentionDays`. It reads the database URI from the platform Secret. The volume
+is a chart-managed PVC kept on uninstall, or `backup.existingClaim` (point it at
+storage that lives outside the cluster, such as NFS or an object-storage CSI driver).
+
+Back up `SNARE__ENCRYPTION_KEY` separately and securely: integration credentials in a
+restored database are encrypted with it.
+
+Restore into an empty database, then start the release (the migration Job brings the
+schema to the current version):
+
+```bash
+kubectl -n snare scale deploy -l app.kubernetes.io/instance=snare --replicas=0
+pg_restore --clean --if-exists --no-owner --dbname "postgresql://user:pw@host:5432/snare" snare-<timestamp>.dump
+helm upgrade snare deployments/helm/snare --reuse-values
+```
+
+Managed databases with point-in-time recovery are still the better primary backup; the
+CronJob gives a portable, provider-independent copy.
 
 - TLS certificates (bring your own ingress TLS).
 - Autoscaling, PodDisruptionBudgets, and HA Postgres or Redis.

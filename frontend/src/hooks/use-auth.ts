@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +9,7 @@ import {
   authLogout,
   authMe,
   authRegister,
+  authSsoConfig,
   workspacesGet,
 } from "@/client";
 import type { LoginRequest, RegisterRequest } from "@/client/types.gen";
@@ -17,6 +21,19 @@ export async function fetchMe() {
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], retry: false, queryFn: fetchMe });
+}
+
+/** Configured single sign-on providers (OIDC, SAML); public endpoint. */
+export function useSsoConfig() {
+  return useQuery({
+    queryKey: ["sso-config"],
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const { data } = await authSsoConfig({ throwOnError: true });
+      return data;
+    },
+  });
 }
 
 export function useLogin() {
