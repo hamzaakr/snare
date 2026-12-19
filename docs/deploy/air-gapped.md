@@ -8,7 +8,7 @@ that with your own egress controls, not only by reading the code.
 
 | Component | Outbound calls | Air-gapped setting |
 | --- | --- | --- |
-| Control plane (API, worker, MCP) | None by default. LLM narrative calls the Anthropic API only when enabled. | `SNARE__LLM_ENABLED=false` (default) and leave `ANTHROPIC_API_KEY` empty |
+| Control plane (API, worker, MCP) | None by default. When enabled, the LLM narrative calls `SNARE__LLM_BASE_URL` (a local OpenAI-compatible server by default) or the Anthropic API. | `SNARE__LLM_ENABLED=false` (default), or a local `openai_compatible` endpoint on the internal network |
 | UI | None at runtime. `NEXT_TELEMETRY_DISABLED=1` is set in the image. | None needed |
 | Sensors | Only `SNARE_API_URL` | Point it at the control plane on the internal network |
 | Compose | Image pulls at build time, and Caddy/Postgres/Redis images | Mirror the images first (below) |
@@ -17,10 +17,12 @@ that with your own egress controls, not only by reading the code.
 
 - Off by default. The narrative and enrichment features are fully deterministic
   without it.
-- The only provider wired in today is the Anthropic SDK. There is no
-  OpenAI-compatible or local-model endpoint setting. A local OpenAI-compatible
-  endpoint is therefore not supported yet, and that is not a configuration option.
-  Keep the LLM off in an air-gapped install.
+- To use it air-gapped, run a local OpenAI-compatible server (Ollama, vLLM or
+  llama.cpp) on the internal network and set `SNARE__LLM_PROVIDER=openai_compatible`,
+  `SNARE__LLM_BASE_URL` (for example `http://ollama:11434/v1`) and
+  `SNARE__LLM_MODEL` to a model you have loaded. The server must support JSON-schema
+  structured output (`response_format`).
+- `SNARE__LLM_PROVIDER=anthropic` calls the Anthropic API and is not air-gapped.
 
 ## Mirror images
 
@@ -40,8 +42,10 @@ The Compose build also pulls base images (`python:3.12-slim`, `node:24-slim`,
 Mirror those into your registry first when the build machine cannot reach the
 internet, or build the images on a connected host and load them as above.
 
-For Helm, push the images to an internal registry and set `image.registry` and
-`image.owner` to point at it.
+For Helm, push the images to an internal registry as
+`<registry>/<repository>/{api,ui,trap,ssh}:<version>` and set `image.registry` and
+`image.repository` to point at it. Copy the chart `.tgz` from the GitHub release (or
+`helm pull oci://ghcr.io/hamzaakr/charts/snare`) on a connected machine.
 
 ## Python and Node dependencies
 
@@ -51,7 +55,7 @@ Container builds with `uv sync --locked` read `uv.lock` and need the mirror too.
 
 ## Checklist
 
-- [ ] `SNARE__LLM_ENABLED=false`, `ANTHROPIC_API_KEY` empty
+- [ ] `SNARE__LLM_ENABLED=false`, or `SNARE__LLM_PROVIDER=openai_compatible` with an internal `SNARE__LLM_BASE_URL`; `ANTHROPIC_API_KEY` empty
 - [ ] `SNARE__APP_URL` and `SNARE__API_URL` use internal hostnames
 - [ ] Sensors can reach only `SNARE_API_URL`
 - [ ] Images loaded from the internal registry

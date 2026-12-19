@@ -138,7 +138,7 @@ class IntegrationService(BaseWorkspaceService):
         await self.session.commit()
 
     async def test(self, integration_id: uuid.UUID) -> IntegrationTestResult:
-        # Imported lazily: engine-dev owns decoy.engine.notify.
+        # Imported lazily: engine-dev owns snare.engine.notify.
         from snare.engine.notify.dispatch import send_test
 
         row = await self._row(integration_id)

@@ -34,7 +34,7 @@ class SplunkHecConfig(_Config):
     """Base URL, e.g. `https://splunk-hec.blotx.internal:8088`."""
     token: SecretStr
     index: str | None = None
-    source: str = "decoy"
+    source: str = "snare"
     sourcetype: str = "snare:alert"
     verify_tls: bool = True
 
@@ -49,7 +49,7 @@ class SyslogConfig(_Config):
     host: str
     port: int = Field(default=514, ge=1, le=65535)
     transport: SyslogTransport = SyslogTransport.UDP
-    app_name: str = "decoy"
+    app_name: str = "snare"
     facility: int = Field(default=16, ge=0, le=23)
     """16 = local0."""
 

@@ -102,7 +102,7 @@ class IocService(BaseWorkspaceService):
             content=body,
             media_type=EXPORT_MEDIA_TYPES[fmt],
             headers={
-                "Content-Disposition": f"attachment; filename=decoy-iocs-{self.workspace_id}.{ext}"
+                "Content-Disposition": f"attachment; filename=snare-iocs-{self.workspace_id}.{ext}"
             },
         )
 

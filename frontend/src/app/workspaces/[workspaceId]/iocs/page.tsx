@@ -59,15 +59,15 @@ const EXPORTS: Record<
 > = {
   stix: {
     label: "STIX 2.1 (JSON)",
-    file: "decoy-iocs.stix.json",
+    file: "snare-iocs.stix.json",
     mime: "application/json",
   },
   misp: {
     label: "MISP (JSON)",
-    file: "decoy-iocs.misp.json",
+    file: "snare-iocs.misp.json",
     mime: "application/json",
   },
-  csv: { label: "CSV", file: "decoy-iocs.csv", mime: "text/csv" },
+  csv: { label: "CSV", file: "snare-iocs.csv", mime: "text/csv" },
 };
 
 function TaxiiCard({ workspaceId }: { workspaceId: string }) {

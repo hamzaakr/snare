@@ -56,7 +56,7 @@ export const INTEGRATION_META: Record<
       {
         key: "url",
         label: "URL",
-        placeholder: "https://hooks.blotx.internal/services/decoy-alerts",
+        placeholder: "https://hooks.blotx.internal/services/snare-alerts",
       },
       { key: "secret", label: "Signing secret", secret: true },
     ],

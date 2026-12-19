@@ -38,7 +38,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [sensors] go.mod — `go 1.26.0` with go-sdk v1.9.1; sensors/Dockerfile builds on `golang:1.27-bookworm`. Versions are pinned in go.sum but not audited.
 - [sensors] internal/emit/emit.go:SrcFromRequest — first `X-Forwarded-For` entry is trusted unconditionally (spoofable); should only trust the Caddy hop.
 - [sensors] internal/canary/canary.go:FindInstruction — instruction canary matched only by known tokens from config plus any `X-Trace-Key` header value (the header text bait is hardcoded); no other token formats.
-- [sensors] internal/http/router.go — requests matching no decoy get a bare 404 and no event (scanner noise); unknown SigV4 access keys do emit an event with no canary_id.
+- [sensors] internal/http/router.go — requests matching no decoy get a bare 404 and no event (scanner noise); unknown SigV4 access keys do emit an event with no canary_id. FIXED: unmatched requests emit an event without canary id (`SNARE_EMIT_UNMATCHED`, default true).
 - [sensors] internal/http/router.go:serveMCP — MCP events come from parsing the JSON-RPC body in the HTTP wrapper (stateless SDK mode, JSON responses); client name falls back to User-Agent on calls after initialize, no SSE/GET streams, `ping`/prompts not recorded.
 - [sensors] internal/http/restapi.go — GraphQL is a regexp stub (introspection, `customers`, `customer(id:)`); REST list endpoints ignore filters/paging beyond `limit`; fake data is generated per request, not cached.
 - [sensors] internal/aws/aws.go — SigV4 never validated; only sts GetCallerIdentity, iam ListUsers, s3 ListBuckets/ListObjectsV2/GetObject (static content), secretsmanager ListSecrets/GetSecretValue implemented; other ops get 400 InvalidAction; routing is by SigV4 header presence, not by host.
@@ -57,7 +57,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decoys] snare/decoys/service.py — PATCH `config` only updates config JSON; material (hostnames, token_public) is not regenerated, rotate to refresh.
 - [decoys] snare/decoys/generators/*.py — API/doc tokens embed the canary id in plain text (`sk_live_<canary>...`); AWS key id embeds it uppercased; no entropy review.
 - [ingest] snare/ingest/service.py — decoy resolution matches `credential_used` by sha256 of the raw value, the `Bearer `-stripped value, and the part after `:`; AWS by access key id. Instruction-canary-only matches set decoy_id but canary_hit=false.
-- [ingest] snare/ingest/service.py — Redis publish failure is only logged; events stay stored but unprocessed (no outbox/replay). Body `sensor_id` is ignored in favour of the authenticated sensor.
+- [ingest] snare/ingest/service.py — Redis publish failure is only logged; events stay stored but unprocessed (no outbox/replay). Body `sensor_id` is ignored in favour of the authenticated sensor. FIXED (replay): the worker sweep redelivers events still unprocessed after `SNARE__REDELIVER_AFTER_SECONDS`; the events table is the outbox.
 - [ingest] snare/ingest/service.py:heartbeat — builds the full sensor config on every heartbeat just to compute `config_version`.
 - [integrations] snare/integrations/service.py — `Integration.config` stores Fernet-encrypted secret fields; `send_test` receives the ORM row with encrypted secrets (engine must use `snare.integrations.service.decrypt_config`).
 - [graph] snare/graph/service.py — workspace graph bounded to 200 sessions / 5000 events.
@@ -210,7 +210,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ingest] snare/ingest/service.py:_handoff_by_decoy — all unexpired handoff credentials (newest 2000) go into every config pull and digest; needs pruning/expiry for long-lived installs.
 - [ingest] snare/ingest/service.py:_Resolver — handoff credential use sets decoy_id but does not bump `handoff_credentials.use_count/last_used_at` (left to the engine lineage linking).
 - [iocs] snare/iocs/service.py:taxii_objects — builds the full STIX object set in memory (cap 10 000 IOCs/agents) then pages; `added_after` uses row `created_at`, so later sightings are not re-announced. Collections list/objects need a `dk_` key; discovery and API root are unauthenticated.
-- [iocs] snare/iocs/stix.py — no STIX SCOs; custom `x-decoy-*` patterns for ja4/lure tokens/claims; MISP export is a single event, `to_ids` = confidence >= 80.
+- [iocs] snare/iocs/stix.py — no STIX SCOs; custom `x-snare-*` patterns for ja4/lure tokens/claims; MISP export is a single event, `to_ids` = confidence >= 80.
 - [iocs] snare/iocs/router.py — TAXII routes use a JSONResponse subclass with the TAXII media type; request `Accept` negotiation is not enforced; discovery URL trusts `X-Forwarded-*` headers.
 - [lures] snare/lures/service.py:LureSettingsService.update — no per-field cap validation beyond the schema (effective values are clamped to env at read time instead).
 - [tests] tests/smoke — handoff HTTP paths are only covered by manual curl; IOC/TAXII export and lure policy have smoke tests.
@@ -230,8 +230,8 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
 - [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
 - [deploy] Helm: TLS automation, autoscaling, PodDisruptionBudgets, HA Postgres and Redis, chart repository and signing.
-- [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today.
-- [llm] snare/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired. Add a provider switch.
+- [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `SNARE__LLM_PROVIDER=openai_compatible` (default).
+- [llm] snare/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired. Add a provider switch. FIXED for the narrative; the lab runner still uses Anthropic only.
 - [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Blotx-world content shared by every install (a cross-install tell); render it from SNARE_DECOY_*_DOMAIN and the lure seed.
 - [lab] lab/runner/snare_lab/collect.py — layered-lures metrics are stored only in the local result.json (`extra.lures`): `LabRunMetrics` (snare/lab/types.py) has no lure fields, so they are not PATCHed into the API metrics; add fields and send them.
 - [lab] lab/runner/snare_lab/lure_metrics.py — injection noticed/declined is a regex heuristic over assistant text; L3 use falls back to "credential_used after first L2" when no L3 lure event exists.

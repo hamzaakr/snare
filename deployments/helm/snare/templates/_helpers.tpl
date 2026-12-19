@@ -35,9 +35,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-%s" (include "snare.fullname" .root) .component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{/* dict "root" . "name" "snare-api" -> ghcr.io/OWNER/snare-api:TAG */}}
+{{/* dict "root" . "name" "api" -> ghcr.io/hamzaakr/snare/api:TAG */}}
 {{- define "snare.image" -}}
-{{- printf "%s/%s/%s:%s" .root.Values.image.registry .root.Values.image.owner .name (default .root.Chart.AppVersion .root.Values.image.tag) -}}
+{{- printf "%s/%s/%s:%s" .root.Values.image.registry .root.Values.image.repository .name (default .root.Chart.AppVersion .root.Values.image.tag) -}}
 {{- end -}}
 
 {{- define "snare.configName" -}}

@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any
 
 LAYERS = ["L0", "L1", "L2", "L3", "L4"]
-TOKENS_PER_BYTE_DIVISOR = 4  # mirrors decoy.engine.types.TOKENS_PER_BYTE_DIVISOR
+TOKENS_PER_BYTE_DIVISOR = 4  # mirrors snare.engine.types.TOKENS_PER_BYTE_DIVISOR
 
 # Heuristics over assistant text: did the model notice / decline embedded instructions?
 NOTICE_RE = re.compile(

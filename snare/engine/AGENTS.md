@@ -84,8 +84,10 @@ Deduplicate alerts per `(session_id, rule key)`.
 
 ## LLM narrative
 
-- Anthropic SDK, model from `SNARE__LLM_MODEL` (default `claude-sonnet-5-5`).
-  Disabled unless `SNARE__LLM_ENABLED=true` and a key is set.
+- Provider from `SNARE__LLM_PROVIDER`: `openai_compatible` (default, local
+  Ollama/vLLM/llama.cpp at `SNARE__LLM_BASE_URL`, model `SNARE__LLM_MODEL`
+  required) or `anthropic` (operator key, default model `claude-sonnet-5-5`).
+  Disabled unless `SNARE__LLM_ENABLED=true` and the provider is configured.
 - Input: structured session summary (features, scores, techniques, event
   outline). Redact credential values, tokens, and body previews.
 - Output via tool/JSON schema: `objective_hypothesis`, `narrative`,

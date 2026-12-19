@@ -30,7 +30,7 @@ Review `.env` before starting. Relevant settings:
 | `SNARE__APP_URL` | `http://localhost:8080` | Public UI URL |
 | `SNARE__COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | `SNARE__ALLOW_REGISTRATION` | `true` | Set `false` after the first account exists |
-| `SNARE__LLM_ENABLED` | `false` | Narrative features need `ANTHROPIC_API_KEY` too |
+| `SNARE__LLM_ENABLED` | `false` | Optional session narrative. Default provider is a local OpenAI-compatible server: set `SNARE__LLM_BASE_URL` and `SNARE__LLM_MODEL`, or `SNARE__LLM_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` |
 
 ## 2. Start the stack
 

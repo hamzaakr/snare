@@ -71,7 +71,7 @@ async def iocs_export(
     since: _Since = None,
 ) -> Response:
     """Export matching IOCs (no pagination; capped at 10 000) with
-    `Content-Disposition: attachment; filename=decoy-iocs-<workspace>.<json|csv>`."""
+    `Content-Disposition: attachment; filename=snare-iocs-<workspace>.<json|csv>`."""
     return await IocService(db, role).export(format, IocFilter(type, min_confidence, since))
 
 

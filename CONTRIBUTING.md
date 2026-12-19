@@ -51,6 +51,14 @@ pnpm -C frontend build
 just up && just seed && just health
 ```
 
+Changes to the schema, migrations or SQL also run the database integration
+tests against a Postgres you can create databases in (CI runs them on every
+pull request):
+
+```bash
+SNARE__TEST_DB_URI=postgresql+asyncpg://snare:snare@localhost:5432/snare just test-db
+```
+
 `just gate` runs everything except the stack steps. Install the hooks with
 `pre-commit install` to catch secrets and formatting early.
 

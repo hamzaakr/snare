@@ -18,7 +18,7 @@ from snare.db.enums import IocType
 from snare.iocs.types import CSV_COLUMNS
 
 STIX_NAMESPACE = uuid.UUID("5d1d6a8e-2d34-5c42-8d7e-0b6c1a9f3e10")
-IDENTITY_ID = f"identity--{uuid.uuid5(STIX_NAMESPACE, 'decoy-identity')}"
+IDENTITY_ID = f"identity--{uuid.uuid5(STIX_NAMESPACE, 'snare-identity')}"
 NAME_MAX = 256
 
 
@@ -83,7 +83,7 @@ _CLAIM_PROPS: dict[IocType, str] = {
 
 
 def stix_pattern(ioc_type: IocType, value: str) -> str:
-    """STIX pattern for an IOC. Custom `x-decoy-*` objects carry deception-specific types."""
+    """STIX pattern for an IOC. Custom `x-snare-*` objects carry deception-specific types."""
     v = _esc(value)
     match ioc_type:
         case IocType.IPV4:
@@ -97,11 +97,11 @@ def stix_pattern(ioc_type: IocType, value: str) -> str:
         case IocType.HONEYTOKEN:
             return f"[user-account:credential = '{v}']"
         case IocType.JA4 | IocType.JA4H:
-            return f"[x-decoy-fingerprint:{ioc_type.value} = '{v}']"
+            return f"[x-snare-fingerprint:{ioc_type.value} = '{v}']"
         case IocType.LURE_TOKEN:
-            return f"[x-decoy-token:value = '{v}']"
+            return f"[x-snare-token:value = '{v}']"
         case _:
-            return f"[x-decoy-claim:{_CLAIM_PROPS.get(ioc_type, 'value')} = '{v}']"
+            return f"[x-snare-claim:{_CLAIM_PROPS.get(ioc_type, 'value')} = '{v}']"
 
 
 def _agent_name(a: AgentLike) -> str:

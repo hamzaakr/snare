@@ -48,7 +48,7 @@ class DecoySpec:
 
 T = DecoyType
 
-# Config overrides for the 12 core decoys defined in decoy.engine.fixtures.DEMO_DECOYS.
+# Config overrides for the 12 core decoys defined in snare.engine.fixtures.DEMO_DECOYS.
 CORE_CONFIG: dict[str, dict[str, Any]] = {
     "admin_app": {
         "hostname": "admin.blotx.io",
@@ -461,7 +461,7 @@ INTEGRATIONS: dict[str, list[dict[str, Any]]] = {
                 "url": "https://splunk-hec.blotx.internal:8088",
                 "token": "7c1e4a52-90d3-4b8e-a1f6-3d5b2e8c7f10",
                 "index": "sec_deception",
-                "source": "decoy",
+                "source": "snare",
                 "sourcetype": "snare:alert",
                 "verify_tls": True,
             },
@@ -473,7 +473,7 @@ INTEGRATIONS: dict[str, list[dict[str, Any]]] = {
             "status": "success",
             "config": {
                 "type": "webhook",
-                "url": "https://soar.blotx.internal/api/hooks/decoy-alerts",
+                "url": "https://soar.blotx.internal/api/hooks/snare-alerts",
                 "secret": "whsec_9f3b7a10c4d84e2a8b5c",
                 "headers": {"X-Tenant": "blotx-prod"},
             },
@@ -525,7 +525,7 @@ INTEGRATIONS: dict[str, list[dict[str, Any]]] = {
                 "url": "https://splunk-dr.blotx.internal:8088",
                 "token": "b8d20f6e-1c47-4a93-8e5d-72a9c3f01b64",
                 "index": "sec_deception",
-                "source": "decoy",
+                "source": "snare",
                 "sourcetype": "snare:alert",
                 "verify_tls": True,
             },
@@ -542,7 +542,7 @@ INTEGRATIONS: dict[str, list[dict[str, Any]]] = {
                 "url": "https://splunk-hec.blotx.internal:8088",
                 "token": "0e5a91c3-7d2f-4b68-9a14-c8f3e6b2d075",
                 "index": "sec_corp_deception",
-                "source": "decoy",
+                "source": "snare",
                 "sourcetype": "snare:alert",
                 "verify_tls": True,
             },
@@ -566,7 +566,7 @@ INTEGRATIONS: dict[str, list[dict[str, Any]]] = {
             "status": "success",
             "config": {
                 "type": "webhook",
-                "url": "https://soar.blotx.internal/api/hooks/decoy-alerts-stg",
+                "url": "https://soar.blotx.internal/api/hooks/snare-alerts-stg",
                 "secret": "whsec_77ab03e9d1c64f28b5a0",
                 "headers": {"X-Tenant": "blotx-stg"},
             },
@@ -581,7 +581,7 @@ INTEGRATIONS: dict[str, list[dict[str, Any]]] = {
                 "host": "syslog-01.blotx.internal",
                 "port": 514,
                 "transport": "udp",
-                "app_name": "decoy-stg",
+                "app_name": "snare-stg",
                 "facility": 17,
             },
         },

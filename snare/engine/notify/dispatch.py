@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Notifier dispatch: decrypt config, route by integration type, retry with backoff."""
 
 import asyncio
@@ -10,7 +12,7 @@ from loguru import logger
 from snare.db.enums import SEVERITY_ORDER, DeliveryStatus, Severity
 from snare.db.models import Alert, Integration
 from snare.engine.notify import slack, splunk_hec, syslog, webhook
-from snare.engine.notify.payload import AlertPayload, alert_payload, test_payload
+from snare.engine.notify.payload import AlertContext, AlertPayload, alert_payload, test_payload
 from snare.integrations.service import decrypt_config
 from snare.integrations.types import (
     IntegrationConfig,
@@ -85,18 +87,20 @@ def should_notify(alert: Alert, integration: Integration) -> bool:
 
 
 async def dispatch_alert_targets(
-    alert: Alert, integrations: list[Integration]
+    alert: Alert, integrations: list[Integration], ctx: AlertContext | None = None
 ) -> list[tuple[Integration, DeliveryResult]]:
     """Deliver to every enabled integration whose `min_severity` the alert meets."""
     targets = [i for i in integrations if should_notify(alert, i)]
-    payload = alert_payload(alert)
+    payload = alert_payload(alert, ctx)
     results = await asyncio.gather(*(_deliver(i, payload, RETRY_DELAYS_S) for i in targets))
     return list(zip(targets, results, strict=True))
 
 
-async def dispatch_alert(alert: Alert, integrations: list[Integration]) -> list[DeliveryResult]:
+async def dispatch_alert(
+    alert: Alert, integrations: list[Integration], ctx: AlertContext | None = None
+) -> list[DeliveryResult]:
     """Results for the integrations that were attempted (filtered by enabled/min_severity).
 
     The worker persists `last_status`; see `dispatch_alert_targets` for the integration pairing.
     """
-    return [r for _, r in await dispatch_alert_targets(alert, integrations)]
+    return [r for _, r in await dispatch_alert_targets(alert, integrations, ctx)]

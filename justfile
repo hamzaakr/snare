@@ -90,6 +90,11 @@ gen-client:
 test:
     PYTHONPATH=. uv run pytest tests/smoke -x -q
 
+# Database integration tests; needs a Postgres URL, e.g. the Compose one:
+#   SNARE__TEST_DB_URI=postgresql+asyncpg://snare:snare@localhost:5432/snare just test-db
+test-db:
+    PYTHONPATH=. uv run pytest tests/integration -q
+
 sensors-build:
     cd sensors && go build ./... && go vet ./...
 

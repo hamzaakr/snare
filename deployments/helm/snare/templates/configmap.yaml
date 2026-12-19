@@ -22,6 +22,8 @@ data:
   SNARE__SENSOR_OFFLINE_AFTER_SECONDS: {{ .Values.config.sensorOfflineAfterSeconds | toString | quote }}
   SNARE__SENSOR_POLL_INTERVAL_SECONDS: {{ .Values.config.sensorPollIntervalSeconds | toString | quote }}
   SNARE__LLM_ENABLED: {{ .Values.config.llmEnabled | toString | quote }}
+  SNARE__LLM_PROVIDER: {{ .Values.config.llmProvider | quote }}
+  SNARE__LLM_BASE_URL: {{ .Values.config.llmBaseUrl | quote }}
   SNARE__LLM_MODEL: {{ .Values.config.llmModel | quote }}
   SNARE__LLM_FAST_MODEL: {{ .Values.config.llmFastModel | quote }}
   SNARE_TARPIT_ENABLED: {{ .Values.config.tarpitEnabled | toString | quote }}

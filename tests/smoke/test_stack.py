@@ -31,7 +31,7 @@ STATE: dict = {}
 
 
 def sign_body(secret: str, body: bytes) -> str:
-    """Same scheme as decoy.auth.security.sign_body (`sha256=<hex hmac>`)."""
+    """Same scheme as snare.auth.security.sign_body (`sha256=<hex hmac>`)."""
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 

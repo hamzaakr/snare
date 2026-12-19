@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from snare import jsonutil
+from snare import json_codec
 from snare.db.enums import DECOY_TYPE_CATEGORY, DecoyCategory, DecoyType, EventAction, Protocol
 from snare.db.models import Decoy, Event
 
@@ -147,7 +147,7 @@ def request_signature(event: Event) -> str:
         "aws": [aws.get("region"), aws.get("access_key_id")],
         "cred": event.credential_used,
     }
-    return hashlib.sha256(jsonutil.dumps(parts, sort_keys=True)).hexdigest()
+    return hashlib.sha256(json_codec.dumps(parts, sort_keys=True)).hexdigest()
 
 
 _DOCS_RE = re.compile(

@@ -81,7 +81,16 @@ SNARE__ALLOW_REGISTRATION: bool = env_bool("SNARE__ALLOW_REGISTRATION", True)
 # --- Engine ------------------------------------------------------------------
 SNARE__SESSION_GAP_SECONDS: int = env_int("SNARE__SESSION_GAP_SECONDS", 30 * 60)
 SNARE__SESSION_MAX_EVENTS_FOR_FEATURES: int = env_int("SNARE__SESSION_MAX_EVENTS_FOR_FEATURES", 500)
-SNARE__ENGINE_CONSUMER_NAME: str = os.environ.get("SNARE__ENGINE_CONSUMER_NAME") or "engine-1"
+SNARE__ENGINE_CONSUMER_NAME: str = os.environ.get("SNARE__ENGINE_CONSUMER_NAME") or ""
+"""Redis consumer name; empty uses `<hostname>-<pid>`, unique per worker replica."""
+SNARE__ENGINE_CONCURRENCY: int = max(1, env_int("SNARE__ENGINE_CONCURRENCY", 8))
+"""Partitions (source IPs) one worker processes at once, per stream. Each needs a DB
+connection: keep `DB_POOL_SIZE + DB_MAX_OVERFLOW` above twice this value."""
+SNARE__REDELIVER_AFTER_SECONDS: int = env_int("SNARE__REDELIVER_AFTER_SECONDS", 120)
+"""Stored events still unprocessed after this long are published to the stream again."""
+SNARE__REDELIVER_WINDOW_SECONDS: int = env_int("SNARE__REDELIVER_WINDOW_SECONDS", 24 * 3600)
+"""Events older than this are not redelivered (poison events stop being retried)."""
+SNARE__REDELIVER_BATCH: int = env_int("SNARE__REDELIVER_BATCH", 1000)
 
 # --- Sensors -----------------------------------------------------------------
 SNARE__SENSOR_OFFLINE_AFTER_SECONDS: int = env_int("SNARE__SENSOR_OFFLINE_AFTER_SECONDS", 120)
@@ -90,7 +99,15 @@ SNARE__INGEST_MAX_BATCH: int = 100
 
 # --- LLM ---------------------------------------------------------------------
 SNARE__LLM_ENABLED: bool = env_bool("SNARE__LLM_ENABLED", False)
-SNARE__LLM_MODEL: str = os.environ.get("SNARE__LLM_MODEL") or "claude-sonnet-5-5"
+SNARE__LLM_PROVIDER: str = (os.environ.get("SNARE__LLM_PROVIDER") or "openai_compatible").lower()
+"""`openai_compatible` (default: a local Ollama/vLLM/llama.cpp server, no paid API) or
+`anthropic` (bring your own key)."""
+SNARE__LLM_BASE_URL: str = os.environ.get("SNARE__LLM_BASE_URL") or "http://localhost:11434/v1"
+"""Base URL of the OpenAI-compatible endpoint (`/chat/completions` is appended)."""
+SNARE__LLM_MODEL: str = os.environ.get("SNARE__LLM_MODEL") or (
+    "claude-sonnet-5-5" if SNARE__LLM_PROVIDER == "anthropic" else ""
+)
+"""Required for `openai_compatible` (the model name your server serves)."""
 SNARE__LLM_FAST_MODEL: str = os.environ.get("SNARE__LLM_FAST_MODEL") or "claude-haiku-5-5"
 
 
@@ -135,8 +152,17 @@ def anthropic_api_key() -> str | None:
     return os.environ.get("SNARE__ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or None
 
 
+def llm_api_key() -> str | None:
+    """Optional bearer key for hosted OpenAI-compatible endpoints (`SNARE__LLM_API_KEY`)."""
+    return os.environ.get("SNARE__LLM_API_KEY") or None
+
+
 def llm_available() -> bool:
-    return SNARE__LLM_ENABLED and anthropic_api_key() is not None
+    if not SNARE__LLM_ENABLED:
+        return False
+    if SNARE__LLM_PROVIDER == "anthropic":
+        return anthropic_api_key() is not None
+    return SNARE__LLM_PROVIDER == "openai_compatible" and bool(SNARE__LLM_MODEL)
 
 
 def validate_required_secrets() -> None:

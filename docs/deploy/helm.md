@@ -5,13 +5,35 @@ Compose: API, worker, MCP server, UI, the trap and SSH sensors, and a migration
 Job. Postgres and Redis are expected to be external unless you turn on the
 bundled single-replica options for evaluation.
 
+## Install from the published chart
+
+Each release publishes the chart as an OCI artifact next to the images, both signed
+with Sigstore (keyless, GitHub Actions identity) and with SLSA provenance:
+
+```bash
+VERSION=0.1.0
+ID='https://github.com/hamzaakr/snare/.github/workflows/release.yml@refs/tags/v.*'
+ISSUER=https://token.actions.githubusercontent.com
+
+# Optional but recommended: verify the chart and an image before installing.
+cosign verify ghcr.io/hamzaakr/charts/snare:$VERSION \
+  --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER"
+cosign verify ghcr.io/hamzaakr/snare/api:$VERSION \
+  --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER"
+
+helm install snare oci://ghcr.io/hamzaakr/charts/snare --version $VERSION -f my-values.yaml
+```
+
+The `.tgz` is also attached to the GitHub release. Installing from a checkout of this
+repository (`deployments/helm/snare`) works the same way.
+
 ## Before you install
 
-1. Build and push the images. The chart expects, for tag `<appVersion>` (0.1.0 today):
-   - `ghcr.io/<owner>/snare-api` (also used for `worker` and `mcp`, which run the same image with a different command)
-   - `ghcr.io/<owner>/snare-ui`
-   - `ghcr.io/<owner>/snare-trap`
-   - `ghcr.io/<owner>/snare-ssh`
+1. Images. By default the chart pulls the release images for its `appVersion`:
+   - `ghcr.io/hamzaakr/snare/api` (also used for `worker` and `mcp`, which run the same image with a different command)
+   - `ghcr.io/hamzaakr/snare/ui`
+   - `ghcr.io/hamzaakr/snare/trap`
+   - `ghcr.io/hamzaakr/snare/ssh`
 
    `<owner>` defaults to `hamzaakr` in `values.yaml` (`image.owner`). For a fork, set it to
    the account that publishes the images. The Dockerfile targets are `api`, `ui`,

@@ -18,7 +18,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   provenance, cosign).
 - Pre-commit hooks and a gitleaks configuration.
 - Complete `.env.example`.
+- The trap records HTTP requests that match no decoy as events without a
+  canary id, so reconnaissance that never reaches a decoy is visible.
+  `SNARE_EMIT_UNMATCHED=false` turns it off for very noisy sensors.
+- Alert notifications (webhook, Splunk HEC, syslog/OCSF, Slack) carry the
+  session classification, scores, agent fingerprint and up to 50 observables
+  (source IPs, user agents, JA4H, honeytokens, URLs) so a SIEM can filter and
+  block without calling back into Snare. Syslog maps them to OCSF
+  `observables`.
 
 ### Changed
 
 - README rewritten for the open-source project.
+- Events are no longer lost when Redis is unavailable at ingest or the stream
+  is trimmed: the engine worker redelivers stored events that are still
+  unprocessed after `SNARE__REDELIVER_AFTER_SECONDS` (default 120 s, within
+  `SNARE__REDELIVER_WINDOW_SECONDS`, default 24 h).
+
+### Security
+
+- The trap sensor honors `X-Forwarded-For` only from reverse proxies listed in
+  `SNARE_TRUSTED_PROXY_CIDRS` and takes the rightmost untrusted hop. Before,
+  any client could forge its source IP, and with it the IOCs and sessions.
+  The sensor binary and Helm chart trust no proxy by default; set the range of
+  your load balancer if one sits in front of the trap.
