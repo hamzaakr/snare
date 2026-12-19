@@ -1,9 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { DownloadIcon, FingerprintIcon, RssIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { IocExportFormat, IocType } from "@/client/types.gen";
+import type {
+  IocExportFormat,
+  IocRead,
+  IocState,
+  IocType,
+} from "@/client/types.gen";
 import { IocTable } from "@/components/agents/ioc-table";
 import {
   type SinceKey,
@@ -15,13 +23,24 @@ import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState, LoadMore } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { TableSkeleton } from "@/components/common/table-skeleton";
+import { BlockFeedsCard } from "@/components/iocs/block-feeds-card";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -29,8 +48,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useAgents } from "@/hooks/use-agents";
-import { fetchIocExport, useIocs } from "@/hooks/use-iocs";
+import { fetchIocExport, useIocs, useSetIocRevoked } from "@/hooks/use-iocs";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage } from "@/lib/api";
 import { downloadText } from "@/lib/format";
@@ -98,14 +118,43 @@ export default function IocsPage() {
   const [minConf, setMinConf] = useState<string>(ANY);
   const [since, setSince] = useState<SinceKey>("any");
   const [agentId, setAgentId] = useState<string>(ANY);
+  const [state, setState] = useState<string>("active");
   const [exporting, setExporting] = useState(false);
+  const [revoking, setRevoking] = useState<IocRead | null>(null);
+  const [reason, setReason] = useState("");
+  const setRevoked = useSetIocRevoked(workspaceId);
   const sinceIso = useMemo(() => sinceToIso(since), [since]);
   const filters = {
     type: type === ANY ? undefined : (type as IocType),
     minConfidence: minConf === ANY ? undefined : Number(minConf),
     since: sinceIso,
     agentId: agentId === ANY ? undefined : agentId,
+    state: state === ANY ? undefined : (state as IocState),
   };
+
+  function restore(ioc: IocRead) {
+    setRevoked.mutate(
+      { iocId: ioc.id, reason: null },
+      {
+        onSuccess: () => toast.success("IOC restored"),
+        onError: (e) => toast.error(apiErrorMessage(e)),
+      },
+    );
+  }
+
+  function confirmRevoke() {
+    if (!revoking) return;
+    setRevoked.mutate(
+      { iocId: revoking.id, reason: reason.trim() },
+      {
+        onSuccess: () => {
+          toast.success("IOC revoked");
+          setRevoking(null);
+        },
+        onError: (e) => toast.error(apiErrorMessage(e)),
+      },
+    );
+  }
   const iocs = useIocs(workspaceId, filters);
   const agents = useAgents(workspaceId);
 
@@ -145,6 +194,7 @@ export default function IocsPage() {
         }
       />
       <TaxiiCard workspaceId={workspaceId} />
+      <BlockFeedsCard workspaceId={workspaceId} />
       <div className="flex flex-wrap items-center gap-2">
         <Select value={type} onValueChange={setType}>
           <SelectTrigger className="w-40">
@@ -168,6 +218,17 @@ export default function IocsPage() {
             <SelectItem value="50">Confidence 50+</SelectItem>
             <SelectItem value="70">Confidence 70+</SelectItem>
             <SelectItem value="90">Confidence 90+</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={state} onValueChange={setState}>
+          <SelectTrigger className="w-36" aria-label="State">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="expired">Expired</SelectItem>
+            <SelectItem value="revoked">Revoked</SelectItem>
+            <SelectItem value={ANY}>Any state</SelectItem>
           </SelectContent>
         </Select>
         <SinceSelect value={since} onChange={setSince} />
@@ -194,6 +255,11 @@ export default function IocsPage() {
       {!iocs.isLoading && !iocs.isError ? (
         <IocTable
           data={iocs.items}
+          onRevoke={(ioc) => {
+            setReason("");
+            setRevoking(ioc);
+          }}
+          onRestore={restore}
           footer={
             <LoadMore
               hasNextPage={iocs.hasNextPage}
@@ -210,6 +276,54 @@ export default function IocsPage() {
           }
         />
       ) : null}
+      <Dialog
+        open={revoking !== null}
+        onOpenChange={(open) => {
+          if (!open) setRevoking(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Revoke this IOC?</DialogTitle>
+            <DialogDescription>
+              It leaves exports and block feeds, and TAXII consumers receive the
+              indicator as revoked. New sightings keep it revoked.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <p className="font-mono text-xs break-all">
+              {revoking?.type}: {revoking?.value}
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="revoke-reason">Reason</Label>
+              <Textarea
+                id="revoke-reason"
+                rows={3}
+                placeholder="False positive: our vulnerability scanner"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRevoking(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={!reason.trim() || setRevoked.isPending}
+              onClick={confirmRevoke}
+            >
+              Revoke
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageBody>
   );
 }

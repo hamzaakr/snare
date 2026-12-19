@@ -7,14 +7,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from snare.auth.security import API_KEY_PREFIX, sha256_hex
-from snare.db.enums import IocExportFormat, IocType
+from snare.audit.service import record
+from snare.auth.dependencies import api_key_token
+from snare.auth.security import sha256_hex
+from snare.db.enums import IocExportFormat, IocState, IocType
 from snare.db.models import AgentFingerprint, ApiKey, Ioc, Workspace
 from snare.iocs.schemas import (
     IocRead,
+    IocRevoke,
     StixBundle,
     TaxiiApiRoot,
     TaxiiCollection,
@@ -38,6 +41,19 @@ class IocFilter:
     min_confidence: int | None = None
     since: datetime | None = None
     agent_fingerprint_id: uuid.UUID | None = None
+    states: list[IocState] | None = None
+
+
+def state_clause(states: list[IocState], now: datetime) -> ColumnElement[bool]:
+    """SQL for IOCs in any of `states` (see `snare.iocs.types.ioc_state`)."""
+    parts: list[ColumnElement[bool]] = []
+    if IocState.ACTIVE in states:
+        parts.append(and_(Ioc.revoked_at.is_(None), Ioc.valid_until > now))
+    if IocState.EXPIRED in states:
+        parts.append(and_(Ioc.revoked_at.is_(None), Ioc.valid_until <= now))
+    if IocState.REVOKED in states:
+        parts.append(Ioc.revoked_at.is_not(None))
+    return or_(*parts)
 
 
 class IocService(BaseWorkspaceService):
@@ -45,6 +61,8 @@ class IocService(BaseWorkspaceService):
 
     def _stmt(self, f: IocFilter):
         stmt = select(Ioc).where(Ioc.workspace_id == self.workspace_id)
+        if f.states:
+            stmt = stmt.where(state_clause(f.states, datetime.now(UTC)))
         if f.types:
             stmt = stmt.where(Ioc.type.in_(f.types))
         if f.min_confidence is not None:
@@ -60,6 +78,45 @@ class IocService(BaseWorkspaceService):
             self.session, self._stmt(f), ts_col=Ioc.last_seen_at, id_col=Ioc.id, params=params
         )
         return CursorPage(items=[IocRead.model_validate(r) for r in rows], next_cursor=nxt)
+
+    async def _row(self, ioc_id: uuid.UUID) -> Ioc:
+        row = await self.session.scalar(
+            select(Ioc).where(Ioc.id == ioc_id, Ioc.workspace_id == self.workspace_id)
+        )
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "IOC not found")
+        return row
+
+    async def revoke(self, ioc_id: uuid.UUID, params: IocRevoke) -> IocRead:
+        """Withdraw an IOC from feeds and exports; TAXII consumers get `revoked: true`."""
+        row = await self._row(ioc_id)
+        now = datetime.now(UTC)
+        if row.revoked_at is None:
+            row.revoked_at = row.state_changed_at = now
+        row.revoked_by = self.role.user_id
+        row.revoked_reason = params.reason
+        row.updated_at = now
+        await record(
+            self.session, self.role, "ioc.revoke", "ioc", row.id,
+            meta={"type": row.type.value, "reason": params.reason},
+        )  # fmt: skip
+        await self.session.commit()
+        await self.session.refresh(row)
+        return IocRead.model_validate(row)
+
+    async def restore(self, ioc_id: uuid.UUID) -> IocRead:
+        """Undo a revocation. STIX cannot un-revoke, so TAXII serves the IOC under new
+        object ids; the old indicator stays revoked for consumers."""
+        row = await self._row(ioc_id)
+        if row.revoked_at is not None:
+            row.stix_generation += 1
+            row.state_changed_at = datetime.now(UTC)
+        row.revoked_at = row.revoked_by = row.revoked_reason = None
+        row.updated_at = datetime.now(UTC)
+        await record(self.session, self.role, "ioc.restore", "ioc", row.id)
+        await self.session.commit()
+        await self.session.refresh(row)
+        return IocRead.model_validate(row)
 
     async def _agents(self, ids: set[uuid.UUID]) -> list[AgentFingerprint]:
         if not ids:
@@ -124,27 +181,44 @@ class IocService(BaseWorkspaceService):
         match_type: list[str] | None,
         match_id: list[str] | None,
     ) -> TaxiiEnvelope:
+        # Only rows changed since the client's position are loaded: `added_after`, or the
+        # `next` cursor (whichever is later). Items are dated by `updated_at`.
+        floor = added_after.replace(tzinfo=added_after.tzinfo or UTC) if added_after else None
+        if next_cursor:
+            c_ts = _decode_next(next_cursor)[0]
+            floor = max(floor, c_ts) if floor else c_ts
+        ioc_stmt = select(Ioc).where(Ioc.workspace_id == self.workspace_id)
+        agent_stmt = select(AgentFingerprint).where(
+            AgentFingerprint.workspace_id == self.workspace_id
+        )
+        if floor is not None:
+            ioc_stmt = ioc_stmt.where(Ioc.updated_at >= floor)
+            agent_stmt = agent_stmt.where(AgentFingerprint.updated_at >= floor)
         ioc_rows = list(
-            (
-                await self.session.scalars(
-                    select(Ioc)
-                    .where(Ioc.workspace_id == self.workspace_id)
-                    .order_by(Ioc.created_at, Ioc.id)
-                    .limit(TAXII_MAX_SOURCE_ROWS)
-                )
-            ).all()
+            await self.session.scalars(
+                ioc_stmt.order_by(Ioc.updated_at, Ioc.id).limit(TAXII_MAX_SOURCE_ROWS)
+            )
         )
         agent_rows = list(
-            (
-                await self.session.scalars(
-                    select(AgentFingerprint)
-                    .where(AgentFingerprint.workspace_id == self.workspace_id)
-                    .order_by(AgentFingerprint.created_at, AgentFingerprint.id)
-                    .limit(TAXII_MAX_SOURCE_ROWS)
+            await self.session.scalars(
+                agent_stmt.order_by(AgentFingerprint.updated_at, AgentFingerprint.id).limit(
+                    TAXII_MAX_SOURCE_ROWS
                 )
-            ).all()
+            )
         )
         items = build_items(ioc_rows, agent_rows)
+        # A capped table may hide rows newer than its last loaded one: serve only items up to
+        # that point, so the next poll (cursor) picks up the rest instead of skipping them.
+        cutoffs = [
+            rows[-1].updated_at
+            for rows in (ioc_rows, agent_rows)
+            if len(rows) == TAXII_MAX_SOURCE_ROWS
+        ]
+        if cutoffs:
+            cutoff = min(cutoffs)
+            items = [it for it in items if it.date_added < cutoff] or [
+                it for it in items if it.date_added <= cutoff
+            ]
         page, more, nxt = paginate_items(
             items,
             added_after=added_after,
@@ -153,6 +227,8 @@ class IocService(BaseWorkspaceService):
             match_type=match_type,
             match_id=match_id,
         )
+        if cutoffs and page and not more:
+            more, nxt = True, _encode_next(page[-1])
         if page:
             response.headers["X-TAXII-Date-Added-First"] = taxii_ts(page[0].date_added)
             response.headers["X-TAXII-Date-Added-Last"] = taxii_ts(page[-1].date_added)
@@ -239,10 +315,9 @@ def taxii_api_root() -> TaxiiApiRoot:
 
 
 async def key_workspace_id(request: Request, session: AsyncSession) -> uuid.UUID:
-    """Workspace of the bearer `dk_...` API key (TAXII collections list)."""
-    header = request.headers.get("Authorization", "")
-    token = header[7:].strip() if header.lower().startswith("bearer ") else ""
-    if not token.startswith(API_KEY_PREFIX):
+    """Workspace of the `dk_...` API key (Bearer or Basic password) (TAXII collections)."""
+    token = api_key_token(request)
+    if token is None:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             "Not authenticated",

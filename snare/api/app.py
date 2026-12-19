@@ -19,6 +19,7 @@ from snare.db.engine import dispose_engine, get_async_session_context_manager
 from snare.decoys.router import catalog_router as decoy_types_router
 from snare.decoys.router import router as decoys_router
 from snare.events.router import router as events_router
+from snare.feeds.router import router as feeds_router
 from snare.graph.router import router as graph_router
 from snare.ingest.router import router as ingest_router
 from snare.integrations.router import router as integrations_router
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
         audit_router,
         agents_router,
         iocs_router,
+        feeds_router,
         lure_settings_router,
     ):
         api.include_router(router)

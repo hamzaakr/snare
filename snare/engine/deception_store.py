@@ -6,13 +6,14 @@ Callers hold the session lock and commit.
 
 import uuid
 from collections.abc import Iterable, Sequence
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from snare.db.enums import LureLayer
+from snare.db.enums import IOC_VALID_DAYS, LureLayer
 from snare.db.models import AgentFingerprint, Event, HandoffCredential, Ioc, Session, new_uuid7
 from snare.engine.deception import (
     HANDOFF_LINEAGE_PREFIX,
@@ -263,6 +264,7 @@ async def upsert_iocs(
             value=c.value,
             first_seen_at=c.observed_at,
             last_seen_at=c.observed_at,
+            valid_until=c.observed_at + timedelta(days=IOC_VALID_DAYS[c.type]),
             sighting_count=1,
             confidence=c.confidence,
             session_id=c.session_id,
@@ -276,6 +278,15 @@ async def upsert_iocs(
                 "first_seen_at": func.least(Ioc.first_seen_at, ex.first_seen_at),
                 "last_seen_at": func.greatest(Ioc.last_seen_at, ex.last_seen_at),
                 "confidence": func.greatest(Ioc.confidence, ex.confidence),
+                "valid_until": func.greatest(Ioc.valid_until, ex.valid_until),
+                # Sighted again after it expired: a state change integrations hear about.
+                "state_changed_at": case(
+                    (
+                        (Ioc.valid_until <= ex.last_seen_at) & Ioc.revoked_at.is_(None),
+                        func.now(),
+                    ),
+                    else_=Ioc.state_changed_at,
+                ),
                 "session_id": func.coalesce(ex.session_id, Ioc.session_id),
                 "agent_fingerprint_id": func.coalesce(
                     ex.agent_fingerprint_id, Ioc.agent_fingerprint_id

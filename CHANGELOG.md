@@ -8,6 +8,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IOC lifecycle: every indicator has a `valid_until` (last sighting plus
+  30 days for addresses and URLs up to 365 for tokens), a state (`active`,
+  `expired`, `revoked`) and can be revoked or restored with a reason
+  (audited). Exports default to active indicators; STIX carries
+  `valid_until` and `revoked`. TAXII polls are incremental: `added_after`
+  returns only indicators that changed, including revocations (migration
+  `0012`). See `docs/iocs.md`.
+- Workspace policies for sessions no known actor matches: background noise
+  (default `downgrade`) and lure-exempt clients (default `tag`); sensors now
+  mark events from lure-exempt clients with `exempt` (contract field,
+  additive). A preview runs a known actor definition over the last 7 to 30
+  days without saving it. `GET .../alerts/stats` and the Rules page report
+  the false-positive rate per rule (migration `0011`).
+- Known actors (Configure > Known actors and `/known-actors` API): register
+  internal scanners, attack surface tools or pentest teams by source network,
+  User-Agent, JA4H, an HMAC attestation header and a weekly time window, with
+  an expiry. Their sessions' alerts are suppressed (new `suppressed` status,
+  never notified), downgraded to low or tagged. A session matches only if all
+  of its events do; decoy use (credential, bait tool, exploit) always alerts
+  and restores anything suppressed or downgraded in that session. Alerts and
+  sessions record the actor and policy (migration `0010`). See
+  `docs/precision.md`.
 - Sessions get an intent stage: `recon` (looking around), `access` (taking
   material from decoys) or `abuse` (using it), with the techniques and use
   signals (decoy credential, bait tool, exploit payload) behind it. Shown on
