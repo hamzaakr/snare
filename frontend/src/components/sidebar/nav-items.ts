@@ -14,7 +14,9 @@ import {
   RadarIcon,
   SettingsIcon,
   ShieldAlertIcon,
+  SirenIcon,
   UserCheckIcon,
+  WaypointsIcon,
 } from "lucide-react";
 
 export type NavItem = { title: string; slug: string; icon: LucideIcon };
@@ -27,7 +29,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { title: "Threat map", slug: "threat-map", icon: GlobeIcon },
       { title: "Overview", slug: "overview", icon: LayoutDashboardIcon },
       { title: "Alerts", slug: "alerts", icon: BellIcon },
+      { title: "Incidents", slug: "incidents", icon: SirenIcon },
       { title: "Sessions", slug: "sessions", icon: ActivityIcon },
+      { title: "Operations", slug: "operations", icon: WaypointsIcon },
       { title: "Attack graph", slug: "graph", icon: NetworkIcon },
     ],
   },

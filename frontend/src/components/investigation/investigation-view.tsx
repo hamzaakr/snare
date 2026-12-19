@@ -1,11 +1,15 @@
 "use client";
 
 import { format } from "date-fns";
-import { BotIcon, ChevronRightIcon, FlaskConicalIcon } from "lucide-react";
+import {
+  BotIcon,
+  ChevronRightIcon,
+  FlaskConicalIcon,
+  WaypointsIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Severity } from "@/client/types.gen";
-import { DemoBadge } from "@/components/common/demo-badge";
 import { JsonViewer } from "@/components/common/json-viewer";
 import { RadialGraph } from "@/components/graph/radial-graph";
 import type {
@@ -401,7 +405,6 @@ export function InvestigationView({ data }: { data: InvestigationData }) {
             </span>
           </span>
         ))}
-        {data.demo ? <DemoBadge /> : null}
         <div className="ml-auto flex items-center gap-2">
           {data.agentHref ? (
             <Link
@@ -409,6 +412,14 @@ export function InvestigationView({ data }: { data: InvestigationData }) {
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] text-foreground hover:bg-accent"
             >
               <BotIcon className="size-3" /> AI agent fingerprint
+            </Link>
+          ) : null}
+          {data.operation ? (
+            <Link
+              href={data.operation.href}
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] text-foreground hover:bg-accent"
+            >
+              <WaypointsIcon className="size-3" /> {data.operation.label}
             </Link>
           ) : null}
           <Link
@@ -481,7 +492,7 @@ export function InvestigationView({ data }: { data: InvestigationData }) {
               {!data.graphLoading &&
               (!data.graph || data.graph.nodes.length === 0) ? (
                 <p className="p-6 text-center text-xs text-muted-foreground">
-                  No graph data for this session yet.
+                  No graph data yet.
                 </p>
               ) : null}
             </div>

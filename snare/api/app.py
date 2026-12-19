@@ -22,6 +22,7 @@ from snare.decoys.router import router as decoys_router
 from snare.events.router import router as events_router
 from snare.feeds.router import router as feeds_router
 from snare.graph.router import router as graph_router
+from snare.incidents.router import router as incidents_router
 from snare.ingest.router import router as ingest_router
 from snare.integrations.router import router as integrations_router
 from snare.iocs.router import router as iocs_router
@@ -32,11 +33,13 @@ from snare.lab.router import router as lab_runs_router
 from snare.lab.router import scenarios_router as lab_scenarios_router
 from snare.lab.service import seed_scenarios
 from snare.lures.router import router as lure_settings_router
+from snare.operations.router import router as operations_router
 from snare.organizations.router import router as organizations_router
 from snare.overview.router import router as overview_router
 from snare.rules.router import router as rules_router
 from snare.sensors.router import router as sensors_router
 from snare.sessions.router import router as sessions_router
+from snare.threat_map.router import router as threat_map_router
 from snare.workspaces.router import router as workspaces_router
 
 API_PREFIX = "/api/v1"
@@ -90,6 +93,9 @@ def create_app() -> FastAPI:
         decoys_router,
         events_router,
         sessions_router,
+        operations_router,
+        incidents_router,
+        threat_map_router,
         graph_router,
         alerts_router,
         rules_router,
