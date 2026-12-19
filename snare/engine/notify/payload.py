@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Alert payload shared by all notifiers (no secrets, no raw event bodies)."""
 
 import uuid
@@ -23,6 +25,10 @@ class AlertContext:
     """Session facts a SIEM needs to filter and correlate an alert without calling back."""
 
     classification: str | None = None
+    intent: str | None = None
+    """Session stage: recon, access or abuse."""
+    use_signals: list[str] = field(default_factory=list)
+    """Snare uses (credential, bait tool, exploit) that make the alert unsuppressible."""
     scores: dict[str, Any] = field(default_factory=dict)
     agent_fingerprint_id: str | None = None
     observables: list[dict[str, Any]] = field(default_factory=list)
@@ -55,6 +61,8 @@ async def load_alert_context(db: AsyncSession, alert: Alert) -> AlertContext:
             )
     return AlertContext(
         classification=str(session.classification),
+        intent=str(session.intent) if session.intent else None,
+        use_signals=list((session.intent_detail or {}).get("use_signals") or []),
         scores=dict(session.scores or {}),
         agent_fingerprint_id=str(session.agent_fingerprint_id)
         if session.agent_fingerprint_id
@@ -86,6 +94,8 @@ def alert_payload(alert: Alert, ctx: AlertContext | None = None) -> AlertPayload
         "created_at": created.isoformat(),
         "url": alert_url(alert.workspace_id, alert.id),
         "classification": ctx.classification,
+        "intent": ctx.intent,
+        "use_signals": ctx.use_signals,
         "scores": ctx.scores,
         "agent_fingerprint_id": ctx.agent_fingerprint_id,
         "observables": ctx.observables,
@@ -112,6 +122,8 @@ def test_payload(workspace_id: uuid.UUID) -> AlertPayload:
         "created_at": now.isoformat(),
         "url": alert_url(workspace_id, alert_id),
         "classification": None,
+        "intent": None,
+        "use_signals": [],
         "scores": {},
         "agent_fingerprint_id": None,
         "observables": [

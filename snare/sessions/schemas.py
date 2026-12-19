@@ -3,7 +3,9 @@
 import uuid
 from datetime import datetime
 
-from snare.db.enums import Classification, ScoreName, SessionStatus
+from pydantic import Field
+
+from snare.db.enums import Classification, IntentStage, ScoreName, SessionStatus, UseSignal
 from snare.engine.types import (
     GraphPayload,
     Prediction,
@@ -33,15 +35,27 @@ class SessionRead(WorkspaceResourceRead):
     event_count: int
     status: SessionStatus
     classification: Classification
+    intent: IntentStage | None = None
+    """recon, access or abuse; `None` before the engine analyzed the session."""
     src_ips: list[str]
     decoy_ids: list[uuid.UUID]
     scores: SessionScores
     scoring_version: str | None
     agent_fingerprint_id: uuid.UUID | None = None
     """Attributed agent fingerprint (see `/agents/{id}`)."""
+    known_actor_id: uuid.UUID | None = None
+    """Known actor every event of the session matched (see `/known-actors/{id}`)."""
+
+
+class IntentDetail(Schema):
+    reasons: list[str] = Field(default_factory=list)
+    """Techniques and signals that set the stage, most severe first."""
+    use_signals: list[UseSignal] = Field(default_factory=list)
+    """Snare uses; alerts with any of them are never suppressed."""
 
 
 class SessionDetail(SessionRead):
+    intent_detail: IntentDetail | None = None
     features: SessionFeatures
     score_explanations: dict[ScoreName, ScoreResult]
     techniques: list[TechniqueHit]

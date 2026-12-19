@@ -7,20 +7,39 @@ alerts are published to `snare:alerts` and consumed by the notify group.
 
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import cast, func, or_, select, update
+from sqlalchemy import case, cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snare import config
-from snare.db.enums import AlertStatus, SessionStatus
-from snare.db.models import Alert, Decoy, DetectionRule, Event, Session, new_uuid7
+from snare.crypto import decrypt
+from snare.db.enums import ActorPolicy, AlertStatus, SessionStatus
+from snare.db.models import (
+    Alert,
+    Decoy,
+    DetectionRule,
+    Event,
+    KnownActor,
+    Session,
+    Workspace,
+    new_uuid7,
+)
+from snare.engine.actors import (
+    ActorSpec,
+    PolicySource,
+    apply_policy,
+    effective_policy,
+    match_session,
+    session_policy,
+)
+from snare.engine.ai_evidence import ai_evidence
 from snare.engine.analysis import AlertDraft, SessionAnalysis, alert_drafts, analyze_session
 from snare.engine.context import DecoyInfo
 from snare.engine.deception import (
@@ -49,7 +68,13 @@ from snare.engine.predict.markov import count_transitions
 from snare.engine.rules.dsl import ActiveRule
 from snare.engine.rules.loader import builtin_active_rules, effective_rules, load_builtin_rules
 from snare.engine.sessionize import actor_key, attach_event, find_or_create_session
-from snare.engine.types import TechniqueHit
+from snare.engine.types import (
+    AlertScope,
+    KnownActorMatch,
+    PrecisionSettings,
+    SessionFeatures,
+    TechniqueHit,
+)
 from snare.streams import (
     ALERTS_STREAM,
     STREAM_MAXLEN,
@@ -84,6 +109,8 @@ class _TTLCache[V]:
 class EngineCaches:
     decoys: _TTLCache[list[DecoyInfo]] = field(default_factory=lambda: _TTLCache(30.0))
     rules: _TTLCache[list[ActiveRule]] = field(default_factory=lambda: _TTLCache(30.0))
+    actors: _TTLCache[list[ActorSpec]] = field(default_factory=lambda: _TTLCache(30.0))
+    precision: _TTLCache[PrecisionSettings] = field(default_factory=lambda: _TTLCache(30.0))
     transitions: _TTLCache[dict[str, dict[str, int]]] = field(
         default_factory=lambda: _TTLCache(300.0)
     )
@@ -167,6 +194,57 @@ async def _workspace_rules(
     return caches.rules.put(ws, rules)
 
 
+async def _workspace_actors(
+    db: AsyncSession, caches: EngineCaches, ws: uuid.UUID
+) -> list[ActorSpec]:
+    cached = caches.actors.get(ws)
+    if cached is not None:
+        return cached
+    rows = (
+        await db.scalars(
+            select(KnownActor)
+            .where(KnownActor.workspace_id == ws, KnownActor.enabled)
+            .order_by(KnownActor.created_at, KnownActor.id)
+        )
+    ).all()
+    specs: list[ActorSpec] = []
+    for r in rows:
+        try:
+            secret = decrypt(r.attestation_secret).encode() if r.attestation_secret else None
+            match = KnownActorMatch.model_validate(r.match)
+        except ValueError as exc:
+            logger.warning("known actor {} skipped: {}", r.id, exc)
+            continue
+        specs.append(
+            ActorSpec(
+                id=r.id,
+                name=r.name,
+                policy=r.policy,
+                match=match,
+                enabled=r.enabled,
+                expires_at=r.expires_at,
+                key_id=r.attestation_key_id,
+                secret=secret,
+            )
+        )
+    return caches.actors.put(ws, specs)
+
+
+async def _workspace_precision(
+    db: AsyncSession, caches: EngineCaches, ws: uuid.UUID
+) -> PrecisionSettings:
+    cached = caches.precision.get(ws)
+    if cached is not None:
+        return cached
+    raw = await db.scalar(select(Workspace.precision_settings).where(Workspace.id == ws))
+    try:
+        settings = PrecisionSettings.model_validate(raw or {})
+    except ValueError as exc:
+        logger.warning("workspace {} precision settings invalid, using defaults: {}", ws, exc)
+        settings = PrecisionSettings()
+    return caches.precision.put(ws, settings)
+
+
 async def _transitions(
     db: AsyncSession, caches: EngineCaches, ws: uuid.UUID
 ) -> dict[str, dict[str, int]]:
@@ -216,6 +294,23 @@ async def _session_events(db: AsyncSession, session_id: uuid.UUID) -> list[Event
 # --- Persist ---------------------------------------------------------------------
 
 
+def _stored_ai_evidence(session: Session) -> bool:
+    """Whether the session already had AI evidence before this event (from its stored
+    features); a new session has none."""
+    if not session.features:
+        return False
+    try:
+        features = SessionFeatures.model_validate(session.features)
+    except ValueError:
+        return False
+    return bool(ai_evidence(features, session.classification))
+
+
+def _with_evidence(drafts: list[AlertDraft], evidence: list[str]) -> list[AlertDraft]:
+    note = f" AI evidence: {'; '.join(evidence)}."
+    return [replace(d, summary=d.summary + note) for d in drafts]
+
+
 def _apply_analysis(session: Session, analysis: SessionAnalysis) -> None:
     session.features = analysis.features.model_dump(mode="json")
     session.scores = analysis.scoring.scores.model_dump(mode="json")
@@ -225,6 +320,8 @@ def _apply_analysis(session: Session, analysis: SessionAnalysis) -> None:
     }
     session.scoring_version = analysis.scoring.version
     session.classification = analysis.scoring.classification
+    session.intent = analysis.intent.stage
+    session.intent_detail = analysis.intent.model_dump(mode="json", exclude={"stage"})
     session.techniques = [t.model_dump(mode="json") for t in analysis.techniques]
     session.predicted_next = analysis.prediction.model_dump(mode="json")
 
@@ -247,18 +344,63 @@ async def _insert_alerts(
                 dedup_key=d.dedup_key(session.id),
                 title=d.title[:512],
                 severity=d.severity,
-                status=AlertStatus.OPEN,
+                status=d.status,
                 summary=d.summary,
                 techniques=[t[:32] for t in d.techniques],
                 event_ids=d.event_ids,
+                known_actor_id=d.known_actor_id,
+                policy=d.policy,
+                original_severity=d.original_severity,
             )
             .on_conflict_do_nothing(constraint="uq_alerts_workspace_dedup")
             .returning(Alert.id)
         )
         alert_id = (await db.execute(stmt)).scalar_one_or_none()
-        if alert_id is not None:
+        if alert_id is not None and d.status != AlertStatus.SUPPRESSED:
             new_ids.append(alert_id)
     return new_ids
+
+
+async def _lift_stale_policies(
+    db: AsyncSession, session: Session, source: PolicySource | None, policy: ActorPolicy | None
+) -> list[uuid.UUID]:
+    """Restore suppressed or downgraded alerts once the session no longer earns that policy
+    (decoy use, or an event outside the known actor). Returns ids to notify."""
+    stale = Alert.policy.in_([ActorPolicy.SUPPRESS, ActorPolicy.DOWNGRADE])
+    if source is not None and policy is not None:
+        stale &= Alert.known_actor_id.is_distinct_from(source.actor_id) | (Alert.policy != policy)
+    rows = (
+        await db.execute(
+            update(Alert)
+            .where(
+                Alert.workspace_id == session.workspace_id, Alert.session_id == session.id, stale
+            )
+            .values(
+                status=case(
+                    (Alert.status == AlertStatus.SUPPRESSED, AlertStatus.OPEN), else_=Alert.status
+                ),
+                severity=func.coalesce(Alert.original_severity, Alert.severity),
+                original_severity=None,
+                policy=ActorPolicy.TAG if source is not None else None,
+            )
+            .returning(Alert.id, Alert.status)
+        )
+    ).all()
+    return [i for i, st in rows if st in (AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED)]
+
+
+async def _touch_actor(db: AsyncSession, actor_id: uuid.UUID, now: datetime) -> None:
+    await db.execute(
+        update(KnownActor)
+        .where(
+            KnownActor.id == actor_id,
+            or_(
+                KnownActor.last_matched_at.is_(None),
+                KnownActor.last_matched_at < now - timedelta(minutes=1),
+            ),
+        )
+        .values(last_matched_at=now)
+    )
 
 
 async def _similar_sessions(db: AsyncSession, session: Session) -> list[uuid.UUID]:
@@ -327,6 +469,9 @@ async def analyze_and_store(
     events = await _session_events(db, session.id)
     if not events:
         return []
+    precision = await _workspace_precision(db, caches, ws)
+    ai_only = precision.alert_scope is AlertScope.AI_ONLY
+    had_evidence = ai_only and _stored_ai_evidence(session)
     decoys = await _workspace_decoys(db, caches, ws)
     handoffs: dict[str, HandoffRef] = await load_handoffs(db, ws, events)
     if new_event is not None:
@@ -343,6 +488,7 @@ async def analyze_and_store(
         session_id=session.id,
     )
     _apply_analysis(session, analysis)
+    evidence = ai_evidence(analysis.features, analysis.scoring.classification)
     if new_event is not None:
         # Refresh the agent profile on disclosure, and on every lure or tarpit hit of a
         # session already attributed, so tokens burned show up live, not at close.
@@ -351,14 +497,32 @@ async def analyze_and_store(
             and (lure_of(new_event) or tarpit_of(new_event))
         ):
             await upsert_fingerprint(db, session, events)
-        await store_event_iocs(db, new_event, session, handoffs)
+        if not ai_only:
+            await store_event_iocs(db, new_event, session, handoffs)
+        elif evidence:
+            # The first evidence backfills the IOCs of the session's earlier events.
+            for e in [new_event] if had_evidence else events:
+                await store_event_iocs(db, e, session, handoffs)
     session.event_count = (
         await db.execute(
             select(func.count()).select_from(Event).where(Event.session_id == session.id)
         )
     ).scalar_one()
     session.similar_session_ids = await _similar_sessions(db, session)
-    new_ids = await _insert_alerts(db, session, alert_drafts(analysis))
+    now = datetime.now(UTC)
+    actor = match_session(await _workspace_actors(db, caches, ws), events, now)
+    session.known_actor_id = actor.id if actor else None
+    source = session_policy(actor, precision, events, analysis.scoring.classification)
+    policy = effective_policy(source, analysis.intent) if source else None
+    drafts = apply_policy(alert_drafts(analysis), source, analysis.intent)
+    if ai_only:
+        # No evidence, no alerts; with evidence every rule that matched alerts, so the
+        # session's earlier recon shows up next to the proof.
+        drafts = _with_evidence(drafts, evidence) if evidence else []
+    new_ids = await _insert_alerts(db, session, drafts)
+    new_ids += await _lift_stale_policies(db, session, source, policy)
+    if actor is not None:
+        await _touch_actor(db, actor.id, now)
     await db.commit()
     await publish_alerts(redis, ws, new_ids)
     return new_ids

@@ -1,6 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import {
   CircleHelpIcon,
   MousePointerClickIcon,
+  RadarIcon,
   TerminalIcon,
   UserIcon,
 } from "lucide-react";
@@ -21,6 +25,11 @@ export const CLASSIFICATION_META: Record<
     label: "Unknown",
     color: "var(--cls-unknown)",
     icon: CircleHelpIcon,
+  },
+  background_noise: {
+    label: "Background noise",
+    color: "var(--cls-noise)",
+    icon: RadarIcon,
   },
 };
 

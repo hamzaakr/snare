@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Event enrichment: UA family, automation flag, known agent frameworks, ASN/geo stub."""
 
 import re
@@ -31,6 +33,18 @@ AGENT_FRAMEWORKS: dict[str, re.Pattern[str]] = {
 }
 
 _UA_PATTERNS: list[tuple[UserAgentFamily, re.Pattern[str]]] = [
+    # Internet-wide research scanners that name themselves. Checked before browsers:
+    # most of them send "Mozilla/5.0 (compatible; <name>; +<url>)".
+    (
+        UserAgentFamily.RESEARCH_SCANNER,
+        re.compile(
+            r"censysinspect|censys\.io|expanse.{0,40}palo alto|paloaltonetworks\.com|"
+            r"internet-measurement\.com|modatscanner|onyphe|binaryedge|leakix|l9explore|"
+            r"l9tcpid|netcraft|shodan|stretchoid|internetcensus|criminalip|zoomeye|"
+            r"researchscan|ipip\.net|cypex\.ai|scaninfo@paloaltonetworks",
+            re.IGNORECASE,
+        ),
+    ),
     (
         UserAgentFamily.SCANNER,
         re.compile(

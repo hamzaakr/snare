@@ -5,23 +5,27 @@ API. All are immutable. Implementations live elsewhere in `snare.engine`.
 """
 
 import hashlib
+import ipaddress
 import uuid
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from snare.db.enums import (
+    ActorPolicy,
     Classification,
     GraphEdgeKind,
     GraphNodeKind,
+    IntentStage,
     IocType,
     LureLayer,
     RuleScope,
     ScoreName,
     Severity,
     TechniqueFramework,
+    UseSignal,
 )
 
 
@@ -49,6 +53,8 @@ class UserAgentFamily(StrEnum):
     MCP_CLIENT = "mcp_client"
     SSH_CLIENT = "ssh_client"
     DB_CLIENT = "db_client"
+    RESEARCH_SCANNER = "research_scanner"
+    """Internet-wide research scanner that identifies itself (Censys, Shodan, ...)."""
     OTHER = "other"
     NONE = "none"
 
@@ -256,6 +262,16 @@ class SessionScoring(_Frozen):
     version: str
 
 
+class IntentAssessment(_Frozen):
+    """Stored in `sessions.intent` (stage) and `sessions.intent_detail` (the rest)."""
+
+    stage: IntentStage
+    reasons: list[str] = Field(default_factory=list)
+    """Techniques and signals that set the stage, most severe first."""
+    use_signals: list[UseSignal] = Field(default_factory=list)
+    """Uses of a decoy. Any of them makes the session's alerts unsuppressible."""
+
+
 # --- Techniques --------------------------------------------------------------
 
 
@@ -428,6 +444,98 @@ class RuleException(_Frozen):
     comment: str = Field(default="", max_length=500)
     expires_at: datetime | None = None
     """After this instant the exception no longer applies (null: never expires)."""
+
+
+# --- Known actors ------------------------------------------------------------
+
+
+class AlertScope(StrEnum):
+    ALL = "all"
+    """Every rule and score threshold alerts (default)."""
+    AI_ONLY = "ai_only"
+    """Only sessions with definitive AI-agent evidence alert and produce IOCs
+    (`snare.engine.ai_evidence`); everything else is kept as plain sessions."""
+
+
+class PrecisionSettings(_Frozen):
+    """Stored in `workspaces.precision_settings` (`{}` = these defaults). Workspace-wide
+    alert policies for sessions no known actor matched; `null` turns one off. Decoy use is
+    only ever tagged, as with known actors."""
+
+    noise_policy: ActorPolicy | None = ActorPolicy.DOWNGRADE
+    """Sessions classified `background_noise` (internet research scanners at recon)."""
+    exempt_policy: ActorPolicy | None = ActorPolicy.TAG
+    """Sessions whose every event the sensor marked lure-exempt (`exempt_cidrs`,
+    `exempt_user_agents`)."""
+    alert_scope: AlertScope = AlertScope.ALL
+    noise_retention_hours: int | None = Field(default=None, ge=1, le=8760)
+    """With `ai_only`: delete closed sessions that never raised an alert (and their
+    events) this many hours after their last event. `null` keeps them."""
+
+
+_HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class TimeWindow(_Frozen):
+    """Weekly window in UTC. `end <= start` spans midnight (22:00-06:00)."""
+
+    days: list[int] = Field(default_factory=lambda: list(range(7)), min_length=1, max_length=7)
+    """ISO weekdays as 0 (Monday) to 6 (Sunday)."""
+    start: str = Field(default="00:00", pattern=_HHMM)
+    end: str = Field(default="00:00", pattern=_HHMM)
+
+    @field_validator("days")
+    @classmethod
+    def _days(cls, v: list[int]) -> list[int]:
+        if any(d < 0 or d > 6 for d in v):
+            raise ValueError("days are 0 (Monday) to 6 (Sunday)")
+        return sorted(set(v))
+
+
+class KnownActorMatch(_Frozen):
+    """Who a known actor is. Every set criterion must hold for every event of a session;
+    inside a list, any entry may match."""
+
+    cidrs: list[str] = Field(default_factory=list, max_length=64)
+    """Source addresses or networks (`10.20.0.0/16`, `2001:db8::1`)."""
+    user_agents: list[str] = Field(default_factory=list, max_length=32)
+    """Case-insensitive substrings of the User-Agent (HTTP), client name (MCP) or client
+    version (SSH)."""
+    ja4h: list[str] = Field(default_factory=list, max_length=32)
+    """Exact JA4H HTTP client fingerprints."""
+    attestation: bool = False
+    """Require a valid `X-Snare-Attestation` HMAC header on every request (HTTP and MCP)."""
+    time_window: TimeWindow | None = None
+    """Only during this weekly window (UTC)."""
+
+    @field_validator("cidrs")
+    @classmethod
+    def _cidrs(cls, v: list[str]) -> list[str]:
+        for item in v:
+            try:
+                net = ipaddress.ip_network(item.strip(), strict=False)
+            except ValueError as exc:
+                raise ValueError(f"invalid address or network: {item!r}") from exc
+            if net.prefixlen < (8 if net.version == 4 else 32):
+                raise ValueError(f"network too broad for an allowlist: {item!r}")
+        return [i.strip() for i in v]
+
+    @field_validator("user_agents", "ja4h")
+    @classmethod
+    def _strings(cls, v: list[str]) -> list[str]:
+        out = [s.strip() for s in v if s.strip()]
+        if any(len(s) > 256 for s in out):
+            raise ValueError("entries are at most 256 characters")
+        return out
+
+    @model_validator(mode="after")
+    def _identifies(self) -> "KnownActorMatch":
+        if not (self.cidrs or self.user_agents or self.ja4h or self.attestation):
+            raise ValueError(
+                "set at least one of cidrs, user_agents, ja4h or attestation; a time window"
+                " alone would match anyone"
+            )
+        return self
 
 
 class RuleSpec(_Frozen):

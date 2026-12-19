@@ -28,6 +28,7 @@ from sqlalchemy import select
 
 from snare import config
 from snare.db.engine import dispose_engine, get_async_session_context_manager
+from snare.db.enums import AlertStatus
 from snare.db.models import Alert, Integration
 from snare.db.partitions import maintain_event_partitions
 from snare.engine.notify.dispatch import dispatch_alert_targets
@@ -210,7 +211,11 @@ async def handle_alert(fields: dict[Any, Any]) -> None:
     msg = AlertStreamMessage.from_fields(fields)
     async with get_async_session_context_manager() as db:
         alert = await db.get(Alert, msg.alert_id)
-        if alert is None or alert.workspace_id != msg.workspace_id:
+        if (
+            alert is None
+            or alert.workspace_id != msg.workspace_id
+            or alert.status == AlertStatus.SUPPRESSED
+        ):
             return
         integrations = list(
             (

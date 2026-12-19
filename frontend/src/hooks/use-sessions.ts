@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import {
@@ -18,11 +21,13 @@ import type {
   Classification,
   CursorPageEventRead,
   CursorPageSessionRead,
+  IntentStage,
   SessionRead,
 } from "@/client/types.gen";
 
 export type SessionFilters = {
   classification?: Classification;
+  intent?: IntentStage;
   minScore?: number;
   decoyId?: string;
 };
@@ -39,6 +44,7 @@ export function useSessions(workspaceId: string, filters: SessionFilters = {}) {
         path: { workspace_id: workspaceId },
         query: {
           classification: filters.classification,
+          intent: filters.intent,
           min_score: filters.minScore,
           decoy_id: filters.decoyId,
           limit: 50,

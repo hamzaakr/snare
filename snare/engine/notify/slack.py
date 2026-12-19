@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Slack incoming webhook with a Block Kit message."""
 
 from typing import Any
@@ -29,6 +31,8 @@ def blocks(payload: AlertPayload) -> dict[str, Any]:
     sev = str(payload["severity"])
     techniques = ", ".join(payload["techniques"][:8]) or "none"
     actor = payload.get("classification") or "unknown"
+    if payload.get("intent"):
+        actor += f" ({payload['intent']})"
     return {
         "text": f"[{sev.upper()}] {payload['title']}",
         "blocks": [

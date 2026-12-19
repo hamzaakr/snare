@@ -8,6 +8,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sessions get an intent stage: `recon` (looking around), `access` (taking
+  material from decoys) or `abuse` (using it), with the techniques and use
+  signals (decoy credential, bait tool, exploit payload) behind it. Shown on
+  the Sessions and investigation pages, filterable in the API and MCP, and
+  sent with every alert. A new `background_noise` classification marks
+  internet research scanners (Censys, Shodan, Expanse, ...) that stayed at
+  recon. See `docs/precision.md` (migration `0009`).
+- Optional real-environment kits: `just sso-dev` starts a local Keycloak with
+  OIDC and SAML clients and test users, `just e2e-kind` installs the chart on
+  a throwaway kind cluster and checks rollout, sign-in and a backup (also a
+  manual GitHub Actions workflow), and `just lab-local` runs the lab on a
+  local model. `SNARE__OIDC_DISCOVERY_URL` lets the API fetch IdP discovery
+  from an internal address.
+- Each release publishes the Helm chart as a signed OCI artifact
+  (`oci://ghcr.io/hamzaakr/charts/snare`, cosign keyless, SLSA provenance) and
+  attaches the `.tgz` to the GitHub release. The chart now points at the
+  published images (`ghcr.io/hamzaakr/snare/<component>`): `image.owner` is
+  replaced by `image.repository` and `imageName` values are `api`, `ui`,
+  `trap` and `ssh`.
+- Rules page: create and edit custom rules, manage exceptions per rule (source
+  CIDR ranges, user-agent regex or any condition, with comment and expiry),
+  and delete custom rules or reset built-in overrides.
+- Sensors can be deleted (API `DELETE .../sensors/{id}` and the Sensors page):
+  the token stops working at once, the events it reported are kept as
+  evidence, and bound decoys become unbound. Lab runs delete the sensors they
+  enrolled. Before, there was no way to remove a sensor, and the schema would
+  have deleted all of its events with it (migration `0007`).
 - Helm chart production options: automatic TLS through cert-manager
   (`ingress.tls.certManagerClusterIssuer`), HorizontalPodAutoscalers
   (`autoscaling.*`), PodDisruptionBudgets and node/zone spreading

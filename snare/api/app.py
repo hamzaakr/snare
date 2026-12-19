@@ -24,6 +24,8 @@ from snare.ingest.router import router as ingest_router
 from snare.integrations.router import router as integrations_router
 from snare.iocs.router import router as iocs_router
 from snare.iocs.router import taxii_router
+from snare.known_actors.router import precision_router
+from snare.known_actors.router import router as known_actors_router
 from snare.lab.router import router as lab_runs_router
 from snare.lab.router import scenarios_router as lab_scenarios_router
 from snare.lab.service import seed_scenarios
@@ -89,6 +91,8 @@ def create_app() -> FastAPI:
         graph_router,
         alerts_router,
         rules_router,
+        known_actors_router,
+        precision_router,
         integrations_router,
         lab_scenarios_router,
         lab_runs_router,

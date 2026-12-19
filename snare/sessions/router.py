@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query
 
 from snare.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from snare.db.engine import AsyncDBSession
-from snare.db.enums import Classification, ScoreName, SessionStatus
+from snare.db.enums import Classification, IntentStage, ScoreName, SessionStatus
 from snare.engine.types import GraphPayload, SessionNarrative
 from snare.pagination import CursorPage, Pagination
 from snare.sessions.schemas import NarrativeRegenerate, SessionDetail, SessionRead
@@ -24,6 +24,7 @@ async def sessions_list(
     page: Pagination,
     classification: Annotated[Classification | None, Query()] = None,
     status: Annotated[SessionStatus | None, Query()] = None,
+    intent: Annotated[IntentStage | None, Query(description="recon, access or abuse")] = None,
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
     score: Annotated[
         ScoreName, Query(description="Score that `min_score` applies to.")
@@ -36,6 +37,7 @@ async def sessions_list(
         page,
         classification=classification,
         st=status,
+        intent=intent,
         min_score=min_score,
         score=score,
         decoy_id=decoy_id,
