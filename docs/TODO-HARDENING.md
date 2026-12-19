@@ -64,6 +64,9 @@ Format: `- [area] file:line — what was skipped and why`.
 - [overview] snare/overview/service.py — separate queries per widget (no single round trip).
 - [lab] snare/lab/service.py — scenarios upserted in the API lifespan (failure logged, not fatal); topologies simplified.
 - [rules] snare/rules/service.py — built-ins appear only after the engine worker syncs them into `detection_rules`.
+- [rules] snare/engine/rules/dsl.py:validate_condition — user regexes are bounded by length and must compile, but Python `re` has no timeout, so a pathological pattern authored by a workspace admin can still be slow. Exceptions and custom rules are admin-only.
+- [ui] frontend/src/app/workspaces/[workspaceId]/rules — the page toggles rules only; creating custom rules and editing exceptions is API-only for now.
+- [tests] no backend tests added; verified manually via httpx against uvicorn.
 
 - [engine] snare/engine/enrich.py — ASN/geo are stubs (always null); no GeoIP/ASN database wired.
 - [engine] snare/engine/sessionize.py — UA families are collapsed into `browser` vs `tool` for actor_key; a human using SSH and a browser from one IP becomes two sessions.
