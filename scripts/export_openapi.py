@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Export the control plane OpenAPI schema to a JSON file.
 
 Usage: uv run python scripts/export_openapi.py OUTPUT_PATH
@@ -6,7 +8,7 @@ Usage: uv run python scripts/export_openapi.py OUTPUT_PATH
 import sys
 from pathlib import Path
 
-from snare import jsonutil
+from snare import json_codec
 
 
 def main() -> None:
@@ -17,7 +19,7 @@ def main() -> None:
     from snare.api.app import create_app
 
     schema = create_app().openapi()
-    Path(sys.argv[1]).write_bytes(jsonutil.dumps(schema, indent=2))
+    Path(sys.argv[1]).write_bytes(json_codec.dumps(schema, indent=2))
     print(f"wrote {sys.argv[1]}")
 
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Generic webhook: POST JSON with `X-Snare-Signature: sha256=<hmac>`."""
 
 import hashlib
@@ -5,7 +7,7 @@ import hmac
 
 import httpx
 
-from snare import jsonutil
+from snare import json_codec
 from snare.engine.notify.payload import AlertPayload
 from snare.integrations.types import WebhookConfig
 
@@ -17,7 +19,7 @@ def sign(secret: str, body: bytes) -> str:
 
 
 async def send(cfg: WebhookConfig, payload: AlertPayload) -> None:
-    body = jsonutil.dumps(
+    body = json_codec.dumps(
         {"type": "alert.test" if payload.get("test") else "alert.created", "alert": payload}
     )
     headers = {"Content-Type": "application/json", "User-Agent": "snare-notifier/1", **cfg.headers}

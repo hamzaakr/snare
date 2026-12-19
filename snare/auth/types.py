@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Auth domain types."""
 
 import uuid
@@ -49,6 +51,11 @@ class Role:
         if self.workspace_id is None:
             raise ValueError("Role has no workspace scope")
         return self.workspace_id
+
+    def require_organization_id(self) -> uuid.UUID:
+        if self.organization_id is None:
+            raise ValueError("Role has no organization scope")
+        return self.organization_id
 
 
 SYSTEM_ROLE = Role(type=ActorType.SYSTEM, is_superuser=True)
