@@ -1,24 +1,48 @@
 "use client";
 
-import { BellIcon, CheckIcon, EyeIcon, XIcon } from "lucide-react";
+import {
+  BellIcon,
+  CheckIcon,
+  EyeIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { AlertStatus } from "@/client/types.gen";
+import type { AlertRead, AlertStatus, Severity } from "@/client/types.gen";
+import {
+  bySeverityThenDate,
+  dayLabel,
+  readableSummary,
+  SEV_COLOR,
+  SeverityStrip,
+  TechniqueChips,
+} from "@/components/alerts/alert-summary";
 import {
   AlertStatusBadge,
   SeverityBadge,
 } from "@/components/alerts/severity-badge";
 import { EmptyState } from "@/components/common/empty-state";
-import { ErrorState, LoadMore } from "@/components/common/error-state";
+import { ErrorState } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
+import { Pagination } from "@/components/common/pagination";
 import { RelativeTime } from "@/components/common/relative-time";
 import { TableSkeleton } from "@/components/common/table-skeleton";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useAlerts, useUpdateAlert } from "@/hooks/use-alerts";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 const FILTERS: { value: string; label: string; status?: AlertStatus[] }[] = [
   { value: "active", label: "Active", status: ["open", "acknowledged"] },
@@ -36,14 +60,59 @@ export default function AlertsPage() {
   const [filter, setFilter] = useState("active");
   const status = FILTERS.find((f) => f.value === filter)?.status;
   const alerts = useAlerts(workspaceId, status);
-  const data = alerts.items;
+  const [sevFilter, setSevFilter] = useState<Set<Severity>>(new Set());
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"newest" | "severity">("newest");
+  const data = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = alerts.items.filter(
+      (a) =>
+        (sevFilter.size === 0 || sevFilter.has(a.severity)) &&
+        (!q ||
+          a.title.toLowerCase().includes(q) ||
+          a.summary.toLowerCase().includes(q) ||
+          a.rule_key.toLowerCase().includes(q) ||
+          a.techniques.some((t) => t.toLowerCase().includes(q))),
+    );
+    return sort === "severity"
+      ? [...rows].sort(bySeverityThenDate)
+      : [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }, [alerts.items, sevFilter, query, sort]);
+  const filtered = sevFilter.size > 0 || query.trim() !== "";
+
+  const [pageSize, setPageSize] = useState(25);
+  const [page, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(data.length / pageSize));
+  const pageRows = data.slice(page * pageSize, (page + 1) * pageSize);
+  // Back to page 1 whenever what is listed changes.
+  useEffect(() => setPage(0), [filter, sevFilter, query, sort, pageSize]);
+  // Never sit past the last page (e.g. after resolving the last rows).
+  useEffect(() => {
+    if (page > pageCount - 1 && !alerts.isFetchingNextPage) {
+      setPage(pageCount - 1);
+    }
+  }, [page, pageCount, alerts.isFetchingNextPage]);
+
+  function toggleSeverity(s: Severity) {
+    setSevFilter((prev) => {
+      const next = new Set(prev);
+      if (next.has(s)) next.delete(s);
+      else next.add(s);
+      return next;
+    });
+  }
   const update = useUpdateAlert(workspaceId);
   const base = `/workspaces/${workspaceId}`;
 
   function setStatus(alertId: string, next: AlertStatus) {
     update.mutate(
       { alertId, status: next },
-      { onError: (e) => toast.error(apiErrorMessage(e)) },
+      {
+        onSuccess: () => {
+          if (next === "resolved") toast.success("Alert resolved");
+        },
+        onError: (e) => toast.error(apiErrorMessage(e)),
+      },
     );
   }
 
@@ -62,11 +131,69 @@ export default function AlertsPage() {
           ))}
         </TabsList>
       </Tabs>
+      {!alerts.isLoading && alerts.items.length > 0 ? (
+        <SeverityStrip
+          alerts={alerts.items}
+          selected={sevFilter}
+          onToggle={toggleSeverity}
+        />
+      ) : null}
+      {!alerts.isLoading && alerts.items.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-80">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search title, summary, rule, technique"
+              className="pl-8"
+              aria-label="Search alerts"
+            />
+          </div>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={sort}
+            onValueChange={(v) => v && setSort(v as "newest" | "severity")}
+          >
+            <ToggleGroupItem
+              value="newest"
+              className="data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            >
+              Newest
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="severity"
+              className="data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            >
+              Severity
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {filtered ? (
+            <>
+              <span className="text-xs text-muted-foreground">
+                {data.length} of {alerts.items.length} shown
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setSevFilter(new Set());
+                  setQuery("");
+                }}
+              >
+                Clear filters
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {alerts.isError ? (
         <ErrorState error={alerts.error} onRetry={() => alerts.refetch()} />
       ) : null}
       {alerts.isLoading ? <TableSkeleton /> : null}
-      {!alerts.isLoading && !alerts.isError && data.length === 0 ? (
+      {!alerts.isLoading && !alerts.isError && alerts.items.length === 0 ? (
         <EmptyState
           icon={BellIcon}
           title="No alerts here"
@@ -78,82 +205,227 @@ export default function AlertsPage() {
           }
         />
       ) : null}
+      {alerts.items.length > 0 && data.length === 0 ? (
+        <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+          No alert matches these filters.
+        </p>
+      ) : null}
       {data.length > 0 ? (
-        <ul className="divide-y rounded-md border">
-          {data.map((a) => (
-            <li key={a.id} className="flex items-start gap-4 px-4 py-3">
-              <div className="w-20 pt-0.5">
-                <SeverityBadge value={a.severity} />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium">{a.title}</p>
-                  <AlertStatusBadge value={a.status} />
-                </div>
-                <p className="text-sm text-muted-foreground">{a.summary}</p>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <RelativeTime value={a.created_at} />
-                  {a.techniques.map((t) => (
-                    <span key={t} className="font-mono text-muted-foreground">
-                      {t}
-                    </span>
-                  ))}
-                  {a.session_id ? (
-                    <Link
-                      href={`${base}/sessions/${a.session_id}`}
-                      className="text-primary hover:underline"
-                    >
-                      View session
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                {a.status === "open" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setStatus(a.id, "acknowledged")}
-                  >
-                    <EyeIcon /> Acknowledge
-                  </Button>
+        <ul className="overflow-hidden rounded-md border">
+          {pageRows.map((a, i) => {
+            const prev = pageRows[i - 1];
+            const day = dayLabel(a.created_at);
+            const showDay =
+              sort === "newest" && (!prev || dayLabel(prev.created_at) !== day);
+            return (
+              <Fragment key={a.id}>
+                {showDay ? (
+                  <li className="border-b bg-muted/30 px-4 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                    {day}
+                  </li>
                 ) : null}
-                {a.status === "open" || a.status === "acknowledged" ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setStatus(a.id, "resolved")}
-                    >
-                      <CheckIcon /> Resolve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setStatus(a.id, "false_positive")}
-                    >
-                      <XIcon /> False positive
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setStatus(a.id, "open")}
-                  >
-                    Reopen
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
+                <AlertRow
+                  alert={a}
+                  base={base}
+                  onStatus={(next) => setStatus(a.id, next)}
+                />
+              </Fragment>
+            );
+          })}
         </ul>
       ) : null}
-      <LoadMore
-        hasNextPage={alerts.hasNextPage}
-        isFetchingNextPage={alerts.isFetchingNextPage}
-        fetchNextPage={() => alerts.fetchNextPage()}
-      />
+      {!alerts.isLoading && alerts.items.length > 0 ? (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={data.length}
+          hasMore={Boolean(alerts.hasNextPage)}
+          loading={alerts.isFetchingNextPage}
+          onPage={(p) => {
+            setPage(p);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          onPageSize={setPageSize}
+          onLoadMore={() =>
+            alerts.fetchNextPage().then(() => setPage((p) => p + 1))
+          }
+        />
+      ) : null}
     </PageBody>
+  );
+}
+
+function AlertRow({
+  alert: a,
+  base,
+  onStatus,
+}: {
+  alert: AlertRead;
+  base: string;
+  onStatus: (next: AlertStatus) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  // Show the new status at once; the list refetch then moves the row.
+  const [pending, setPending] = useState<AlertStatus | null>(null);
+  const status = pending ?? a.status;
+  const resolved = status === "resolved";
+  const change = (next: AlertStatus) => {
+    setPending(next);
+    onStatus(next);
+  };
+  const summary = readableSummary(a.summary);
+  return (
+    <li
+      className={cn(
+        "group relative flex items-start gap-4 border-b py-3 pr-4 pl-5 last:border-b-0 hover:bg-muted/20",
+        status === "false_positive" && "opacity-70",
+        resolved && "bg-emerald-500/[0.06] hover:bg-emerald-500/10",
+      )}
+    >
+      <span
+        className="absolute inset-y-0 left-0 w-[3px]"
+        style={{
+          background: resolved ? "rgb(16 185 129)" : SEV_COLOR[a.severity],
+        }}
+      />
+      <div className="w-20 shrink-0 pt-0.5">
+        <SeverityBadge value={a.severity} />
+      </div>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium">{a.title}</p>
+          <AlertStatusBadge value={status} />
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className={cn(
+            "block text-left text-sm text-muted-foreground",
+            !expanded && "line-clamp-2",
+          )}
+          title={expanded ? undefined : "Show the full summary"}
+        >
+          {summary}
+        </button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+          <RelativeTime value={a.created_at} />
+          <TechniqueChips techniques={a.techniques} />
+          {a.session_id ? (
+            <Link
+              href={`${base}/sessions/${a.session_id}`}
+              className="text-primary hover:underline"
+            >
+              View session
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      <AlertActions status={status} onStatus={change} />
+    </li>
+  );
+}
+
+/**
+ * Triage actions as one segmented control. Resolve is the main action and
+ * keeps its label; acknowledge and false positive are icons with tooltips.
+ * Dimmed until the row is hovered or focused, so long lists stay calm.
+ */
+function AlertActions({
+  status,
+  onStatus,
+}: {
+  status: AlertStatus;
+  onStatus: (next: AlertStatus) => void;
+}) {
+  const done = status === "resolved" || status === "false_positive";
+  const seg =
+    "inline-flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+  if (status === "resolved") {
+    return (
+      <div className="flex shrink-0 items-center overflow-hidden rounded-md border border-emerald-500/40 bg-emerald-500/10">
+        <span className={cn(seg, "text-emerald-400")}>
+          <CheckIcon className="size-3.5" /> Resolved
+        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Reopen"
+              onClick={() => onStatus("open")}
+              className={cn(
+                seg,
+                "border-l border-emerald-500/40 text-emerald-400/70 hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <RotateCcwIcon className="size-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Reopen</TooltipContent>
+        </Tooltip>
+      </div>
+    );
+  }
+
+  if (done) {
+    return (
+      <button
+        type="button"
+        onClick={() => onStatus("open")}
+        className={cn(
+          seg,
+          "shrink-0 rounded-md border opacity-70 group-hover:opacity-100 hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <RotateCcwIcon className="size-3.5" /> Reopen
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex shrink-0 items-center overflow-hidden rounded-md border bg-background/40 opacity-80 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+      {status === "open" ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Acknowledge"
+              onClick={() => onStatus("acknowledged")}
+              className={cn(seg, "hover:bg-sky-500/15 hover:text-sky-300")}
+            >
+              <EyeIcon className="size-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Acknowledge: you are looking at it</TooltipContent>
+        </Tooltip>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => onStatus("resolved")}
+        className={cn(
+          seg,
+          status === "open" && "border-l",
+          "text-foreground hover:bg-emerald-500/15 hover:text-emerald-300",
+        )}
+      >
+        <CheckIcon className="size-3.5" /> Resolve
+      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label="Mark as false positive"
+            onClick={() => onStatus("false_positive")}
+            className={cn(
+              seg,
+              "border-l hover:bg-rose-500/15 hover:text-rose-300",
+            )}
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>False positive</TooltipContent>
+      </Tooltip>
+    </div>
   );
 }

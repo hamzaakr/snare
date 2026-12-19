@@ -8,7 +8,8 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Pagination } from "@/components/common/pagination";
 import {
   Table,
   TableBody,
@@ -33,6 +34,7 @@ export function DataTable<TData extends RowData>({
   empty,
   sortAccessors,
   footer,
+  paginate,
 }: {
   columns: ColumnDef<typeof _features, TData>[];
   data: TData[];
@@ -41,6 +43,18 @@ export function DataTable<TData extends RowData>({
   /** Column id -> value used for client-side sorting of the loaded rows. */
   sortAccessors?: Record<string, (row: TData) => string | number | null>;
   footer?: React.ReactNode;
+  /**
+   * Opt-in client-side pages over the sorted, loaded rows. For cursor APIs,
+   * `hasMore` keeps Next enabled and `onLoadMore` fetches the next API page.
+   * Changing `resetKey` (e.g. the active filters) goes back to page 1.
+   */
+  paginate?: {
+    hasMore: boolean;
+    loading: boolean;
+    onLoadMore: () => Promise<unknown> | undefined;
+    resetKey?: string;
+    defaultPageSize?: number;
+  };
 }) {
   const [sort, setSort] = useState<{ id: string; desc: boolean } | null>(null);
   const sorted = useMemo(() => {
@@ -56,10 +70,22 @@ export function DataTable<TData extends RowData>({
       return va < vb ? -dir : dir;
     });
   }, [data, sort, sortAccessors]);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(paginate?.defaultPageSize ?? 25);
+  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const visible = paginate
+    ? sorted.slice(page * pageSize, (page + 1) * pageSize)
+    : sorted;
+  const resetKey = paginate?.resetKey;
+  useEffect(() => setPage(0), [resetKey, sort, pageSize]);
+  useEffect(() => {
+    if (page > pageCount - 1 && !paginate?.loading) setPage(pageCount - 1);
+  }, [page, pageCount, paginate?.loading]);
+
   const table = useTable<typeof _features, TData>({
     features: _features,
     columns,
-    data: sorted,
+    data: visible,
   });
 
   function toggleSort(id: string) {
@@ -128,6 +154,23 @@ export function DataTable<TData extends RowData>({
         </TableBody>
       </Table>
       {footer}
+      {paginate && sorted.length > 0 ? (
+        <div className="border-t px-3 py-2">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={sorted.length}
+            hasMore={paginate.hasMore}
+            loading={paginate.loading}
+            onPage={setPage}
+            onPageSize={setPageSize}
+            onLoadMore={() => {
+              const r = paginate.onLoadMore();
+              if (r) r.then(() => setPage((p) => p + 1));
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

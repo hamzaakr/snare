@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Classification } from "@/client/types.gen";
 import { EmptyState } from "@/components/common/empty-state";
-import { ErrorState, LoadMore } from "@/components/common/error-state";
+import { ErrorState } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { RelativeTime } from "@/components/common/relative-time";
 import { TableSkeleton } from "@/components/common/table-skeleton";
@@ -101,13 +101,12 @@ export default function SessionsPage() {
       {!isLoading && !sessions.isError ? (
         <DataTable
           data={rows}
-          footer={
-            <LoadMore
-              hasNextPage={sessions.hasNextPage}
-              isFetchingNextPage={sessions.isFetchingNextPage}
-              fetchNextPage={() => sessions.fetchNextPage()}
-            />
-          }
+          paginate={{
+            hasMore: Boolean(sessions.hasNextPage),
+            loading: sessions.isFetchingNextPage,
+            onLoadMore: () => sessions.fetchNextPage(),
+            resetKey: `${classification}|${minScore}|${search}`,
+          }}
           sortAccessors={{
             malicious: (s) => s.scores.malicious ?? null,
             automation: (s) => s.scores.automation ?? null,

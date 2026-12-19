@@ -1,9 +1,16 @@
 "use client";
 
-import { BotIcon } from "lucide-react";
+import { BotIcon, SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { LureLayer } from "@/client/types.gen";
+import {
+  AgentKpis,
+  isActive,
+  LayerFunnel,
+  ProviderAvatar,
+  TokenBar,
+} from "@/components/agents/agent-summary";
 import { LAYERS, LayerPills } from "@/components/agents/layer-pills";
 import {
   type SinceKey,
@@ -12,11 +19,12 @@ import {
 } from "@/components/agents/since-select";
 import { UntrustedText } from "@/components/agents/untrusted-text";
 import { EmptyState } from "@/components/common/empty-state";
-import { ErrorState, LoadMore } from "@/components/common/error-state";
+import { ErrorState } from "@/components/common/error-state";
 import { PageBody, PageHeader } from "@/components/common/page-header";
 import { RelativeTime } from "@/components/common/relative-time";
 import { TableSkeleton } from "@/components/common/table-skeleton";
 import { DataTable } from "@/components/data-table/data-table";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -39,6 +47,24 @@ export default function AgentsPage() {
     since: sinceIso,
     minLayer: minLayer === ANY ? undefined : (minLayer as LureLayer),
   });
+  const [query, setQuery] = useState("");
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return agents.items;
+    return agents.items.filter((a) =>
+      [
+        a.claimed_provider,
+        a.claimed_model,
+        a.claimed_framework,
+        a.claimed_framework_version,
+        a.fingerprint_key,
+      ].some((v) => v?.toLowerCase().includes(q)),
+    );
+  }, [agents.items, query]);
+  const maxTokens = useMemo(
+    () => Math.max(0, ...agents.items.map((a) => a.tokens_burned_est)),
+    [agents.items],
+  );
 
   return (
     <PageBody wide>
@@ -46,7 +72,30 @@ export default function AgentsPage() {
         title="Agents"
         description="AI agents fingerprinted by lures on your decoys. Identity fields are self-reported by the attacker and untrusted."
       />
+      {!agents.isLoading && !agents.isError && agents.items.length > 0 ? (
+        <>
+          <AgentKpis
+            agents={agents.items}
+            partial={Boolean(agents.hasNextPage)}
+          />
+          <LayerFunnel
+            agents={agents.items}
+            selected={minLayer === ANY ? null : (minLayer as LureLayer)}
+            onSelect={(l) => setMinLayer(l ?? ANY)}
+          />
+        </>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search model, framework, fingerprint"
+            className="pl-8"
+            aria-label="Search agents"
+          />
+        </div>
         <SinceSelect value={since} onChange={setSince} />
         <Select value={minLayer} onValueChange={setMinLayer}>
           <SelectTrigger className="w-40">
@@ -61,6 +110,11 @@ export default function AgentsPage() {
             ))}
           </SelectContent>
         </Select>
+        {query ? (
+          <span className="text-xs text-muted-foreground">
+            {rows.length} of {agents.items.length} shown
+          </span>
+        ) : null}
       </div>
       {agents.isError ? (
         <ErrorState error={agents.error} onRetry={() => agents.refetch()} />
@@ -68,17 +122,16 @@ export default function AgentsPage() {
       {agents.isLoading ? <TableSkeleton /> : null}
       {!agents.isLoading && !agents.isError ? (
         <DataTable
-          data={agents.items}
+          data={rows}
           onRowClick={(a) =>
             router.push(`/workspaces/${workspaceId}/agents/${a.id}`)
           }
-          footer={
-            <LoadMore
-              hasNextPage={agents.hasNextPage}
-              isFetchingNextPage={agents.isFetchingNextPage}
-              fetchNextPage={() => agents.fetchNextPage()}
-            />
-          }
+          paginate={{
+            hasMore: Boolean(agents.hasNextPage),
+            loading: agents.isFetchingNextPage,
+            onLoadMore: () => agents.fetchNextPage(),
+            resetKey: `${since}|${minLayer}|${query}`,
+          }}
           sortAccessors={{
             tokens: (a) => a.tokens_burned_est,
             sessions: (a) => a.session_count,
@@ -99,15 +152,30 @@ export default function AgentsPage() {
               cell: ({ row }) => {
                 const a = row.original;
                 return (
-                  <div className="space-y-0.5">
-                    <UntrustedText className="text-xs">
-                      {[a.claimed_provider, a.claimed_model]
-                        .filter(Boolean)
-                        .join(" / ") || null}
-                    </UntrustedText>
-                    <p className="font-mono text-[10px] text-muted-foreground">
-                      {a.fingerprint_key.slice(0, 16)}
-                    </p>
+                  <div className="flex items-center gap-2.5">
+                    <ProviderAvatar provider={a.claimed_provider} />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <UntrustedText className="text-xs font-medium">
+                          {a.claimed_model}
+                        </UntrustedText>
+                        {isActive(a.last_seen_at) ? (
+                          <span
+                            className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                            title="Active in the last 24h"
+                          />
+                        ) : null}
+                      </div>
+                      <p className="truncate font-mono text-[10px] text-muted-foreground">
+                        {a.claimed_provider ? (
+                          <UntrustedText className="text-[10px]">
+                            {a.claimed_provider}
+                          </UntrustedText>
+                        ) : null}
+                        {a.claimed_provider ? " · " : null}
+                        {a.fingerprint_key.slice(0, 12)}
+                      </p>
+                    </div>
                   </div>
                 );
               },
@@ -140,9 +208,10 @@ export default function AgentsPage() {
               header: "Tokens burned (est.)",
               id: "tokens",
               cell: ({ row }) => (
-                <span className="font-mono text-xs">
-                  {row.original.tokens_burned_est.toLocaleString()} est.
-                </span>
+                <TokenBar
+                  value={row.original.tokens_burned_est}
+                  max={maxTokens}
+                />
               ),
             },
             {

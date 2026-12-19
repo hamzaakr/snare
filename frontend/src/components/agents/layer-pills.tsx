@@ -51,7 +51,19 @@ export function highestLayer(
   return hi;
 }
 
-/** L0-L4 pills, filled up to the highest layer obeyed. Counts on hover. */
+/** One colour per layer: violet getting deeper, amber for the tarpit. */
+export const LAYER_COLOR: Record<LureLayer, string> = {
+  L0: "hsl(255 70% 78%)",
+  L1: "hsl(258 72% 70%)",
+  L2: "hsl(262 74% 63%)",
+  L3: "hsl(266 78% 56%)",
+  L4: "hsl(35 95% 55%)",
+};
+
+/**
+ * Depth meter: five connected steps, filled up to the deepest layer obeyed.
+ * Counts per layer on hover.
+ */
 export function LayerPills({
   counts,
   max,
@@ -60,27 +72,62 @@ export function LayerPills({
   max?: LureLayer | null;
 }) {
   const hi = highestLayer(counts, max);
+  const deepest = hi >= 0 ? LAYERS[hi] : null;
+
   return (
-    <div className="flex items-center gap-1">
-      {LAYERS.map((l, i) => (
-        <Tooltip key={l}>
-          <TooltipTrigger asChild>
-            <span
-              className={cn(
-                "rounded-full border px-1.5 py-0.5 font-mono text-[10px] leading-none",
-                i <= hi
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "text-muted-foreground",
-              )}
-            >
-              {l}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>
-            {l} {LAYER_META[l].name}: {counts[l] ?? 0} obeyed
-          </TooltipContent>
-        </Tooltip>
-      ))}
+    <div className="flex items-center gap-2.5">
+      <div
+        className="flex items-center gap-[3px]"
+        role="img"
+        aria-label={
+          deepest
+            ? `Obeyed up to ${deepest} ${LAYER_META[deepest].name}`
+            : "No lure obeyed"
+        }
+      >
+        {LAYERS.map((l, i) => {
+          const n = counts[l] ?? 0;
+          const on = i <= hi;
+          return (
+            <Tooltip key={l}>
+              <TooltipTrigger asChild>
+                <span
+                  className={cn(
+                    "h-2 w-4 rounded-[2px] transition-colors",
+                    !on && "bg-muted",
+                  )}
+                  style={{
+                    background: on ? LAYER_COLOR[l] : undefined,
+                    boxShadow:
+                      on && l === "L4"
+                        ? `0 0 6px ${LAYER_COLOR.L4}`
+                        : undefined,
+                  }}
+                />
+              </TooltipTrigger>
+              <TooltipContent>
+                <span className="font-mono">{l}</span> {LAYER_META[l].name}: {n}{" "}
+                obeyed. Signal: {LAYER_META[l].signal}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </div>
+      {deepest ? (
+        <span className="text-xs whitespace-nowrap">
+          <span
+            className="font-mono font-semibold"
+            style={{ color: LAYER_COLOR[deepest] }}
+          >
+            {deepest}
+          </span>{" "}
+          <span className="text-muted-foreground">
+            {LAYER_META[deepest].name}
+          </span>
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">none</span>
+      )}
     </div>
   );
 }
