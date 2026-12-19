@@ -8,6 +8,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Monitor > Incidents lists operations and sessions outside any operation that
+  raised a high or critical alert, and opens them in the investigation view
+  (`GET /workspaces/{id}/incidents`, `/incidents/{id}`). See
+  `docs/incidents.md`.
+- Authoritative DNS sensor (`dns`, Compose profile `dns`, Helm `dns.enabled`) for
+  an operator-owned decoy zone: answers only for that zone with inert answers,
+  refuses everything else, never recurses, and rate-limits each source network.
+  Every query in the zone is recorded as a `dns.query` event (see `docs/dns.md`).
+- DNS canaries: set a decoy zone in Settings and every decoy's material gains a
+  `<canary_id>.<zone>` host name. Resolving it raises the high-severity "DNS
+  canary resolved" alert, which counts as decoy use and is never suppressed.
+  Resolver addresses are never treated as attacker indicators.
+- DNS tunneling detection: label entropy and length, unique subdomains, TXT/NULL
+  and NXDOMAIN ratios and beacon periodicity per session, with the "DNS tunneling
+  suspected" rule.
+- Adaptive engagement: the engine gives each active session a strategy
+  (`observe` serves the plain decoy to likely humans and scanners, `attribute`
+  is the default, `burn` adds a slow tarpit drip and earlier simulated rate
+  limits for AI agents in the tarpit, always within the caps). Sensors apply
+  it per source IP; session detail shows the strategy and why.
+- Lure variant selection by a deterministic bandit (UCB1) over 30 days of
+  per-variant statistics (conversion rates for L0-L3, dwell time and bytes for
+  L4). Settings > Lures adds `variant_selection` (`bandit` by default, falling
+  back to the fixed per-decoy variant until a channel has 200 impressions) and
+  a variant performance table; API `GET
+  /workspaces/{id}/lure-settings/variant-stats`.
+- Sensors report the lure texts they place in each response (event field
+  `lures_served`) and accept per-source engagements in their config
+  (`engagements`).
 - Lab runs measure token burn: bytes of decoy content returned vs the prompt
   tokens the provider counted (median and p90 bytes per token, per lure layer
   and channel), shown on the lab run page next to the default estimate.

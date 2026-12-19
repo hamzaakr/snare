@@ -1,6 +1,7 @@
 # Standalone sensor binaries
 
-The `trap` (HTTP, API, AWS-like, MCP and Postgres-wire decoys) and `ssh` sensors
+The `trap` (HTTP, API, AWS-like, MCP and Postgres-wire decoys), `ssh` and `dns`
+(authoritative DNS for the decoy zone, see [DNS canaries](../dns.md)) sensors
 are static Go binaries. Run them on a separate host or network segment and point
 them at a control plane you already run, instead of using the Compose or Helm
 sensor services.
@@ -11,6 +12,7 @@ sensor services.
 cd sensors
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /opt/snare/trap ./cmd/trap
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /opt/snare/ssh  ./cmd/ssh
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /opt/snare/dns  ./cmd/dns
 ```
 
 Go 1.26 or newer is required (see `sensors/go.mod`). The Dockerfile builds the
@@ -57,6 +59,21 @@ at least an ACL user limited to the prefix, for example
 (the scripts' own commands are checked against the same rules).
 Prefer `rediss://` across networks.
 
+The `dns` sensor reads `SNARE_API_URL` and `SNARE_SENSOR_TOKEN` like the others,
+plus its own variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SNARE_DNS_LISTEN` | `0.0.0.0:5353` | UDP and TCP listener |
+| `SNARE_DNS_ANSWER_A`, `SNARE_DNS_ANSWER_AAAA` | unset | Address returned for A/AAAA on canary names. Unset: NOERROR with no address (inert, recommended) |
+| `SNARE_DNS_NS` | `ns1.<zone>` | Name server host in the SOA and NS answers |
+| `SNARE_DNS_NS_A`, `SNARE_DNS_NS_AAAA` | unset | Address answered for that host when it is inside the zone |
+| `SNARE_DNS_TTL` | `60` | TTL of answers and of negative answers |
+| `SNARE_DNS_RATE_LIMIT`, `SNARE_DNS_RATE_BURST` | `20`, `40` | Queries per second (and burst) per source IPv4 /24 or IPv6 /56. `0` turns the limit off |
+
+The zone is not an env var: it is the workspace setting (Settings, DNS
+canaries) and reaches the sensor with its config.
+
 The domain defaults in code are placeholders from the original build. Always
 set `SNARE_DECOY_DOMAIN` and `SNARE_DECOY_INTERNAL_DOMAIN` yourself. Log entry:
 `docs/TODO-HARDENING.md`.
@@ -66,6 +83,7 @@ set `SNARE_DECOY_DOMAIN` and `SNARE_DECOY_INTERNAL_DOMAIN` yourself. Log entry:
 ```bash
 /opt/snare/trap  # with SNARE_API_URL, SNARE_SENSOR_TOKEN, SNARE_LISTEN etc. in the environment
 /opt/snare/ssh
+/opt/snare/dns
 ```
 
 A systemd unit should use `DynamicUser=yes`, `NoNewPrivileges=yes`,
@@ -78,6 +96,7 @@ Health check (exits 0 when the listener answers on loopback):
 ```bash
 /opt/snare/trap healthcheck
 /opt/snare/ssh healthcheck
+/opt/snare/dns healthcheck  # TCP listener
 ```
 
 ## Connectivity

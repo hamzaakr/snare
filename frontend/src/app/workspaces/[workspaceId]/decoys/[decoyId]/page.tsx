@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { ArrowLeftIcon, RotateCwIcon } from "lucide-react";
@@ -34,6 +37,7 @@ import {
   useRotateDecoy,
   useUpdateDecoy,
 } from "@/hooks/use-decoys";
+import { dnsCanaryHost, useDnsSettings } from "@/hooks/use-dns-settings";
 import { useEvents, useSessions } from "@/hooks/use-sessions";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage, apiErrorStatus } from "@/lib/api";
@@ -63,6 +67,7 @@ export default function DecoyDetailPage() {
   const sessions = useSessions(workspaceId, { decoyId });
   const update = useUpdateDecoy(workspaceId, decoyId);
   const rotate = useRotateDecoy(workspaceId, decoyId);
+  const dnsSettings = useDnsSettings(workspaceId);
   const [rotated, setRotated] = useState<DecoyWithSecret | null>(null);
   const d = decoy.data;
 
@@ -90,6 +95,7 @@ export default function DecoyDetailPage() {
   if (!d) return null;
 
   const nextStatus = d.status === "active" ? "disabled" : "active";
+  const dnsHost = dnsCanaryHost(d.canary_id, dnsSettings.data?.zone);
 
   return (
     <PageBody wide>
@@ -166,6 +172,11 @@ export default function DecoyDetailPage() {
               <span className="font-mono text-xs break-all">
                 {d.token_public.url}
               </span>
+            </Field>
+          ) : null}
+          {dnsHost ? (
+            <Field label="DNS canary">
+              <span className="font-mono text-xs break-all">{dnsHost}</span>
             </Field>
           ) : null}
         </div>

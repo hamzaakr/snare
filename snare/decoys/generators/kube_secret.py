@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """kube_secret: Kubernetes Secret YAML embedding an api token or canary URL."""
 
 import base64
@@ -62,6 +64,8 @@ class KubeSecretGenerator:
             data = f"  callback-url: {_b64(pub.url or '')}\n"
         else:
             data = f"  api-url: {_b64(pub.url or '')}\n  api-token: {_b64(secret.token or '')}\n"
+        if dns := ctx.dns_host(decoy.canary_id):
+            data += f"  failover-url: {_b64(f'https://{dns}/')}\n"
         yaml = (
             "apiVersion: v1\nkind: Secret\nmetadata:\n"
             f"  name: {cfg.secret_name}\n  namespace: {cfg.namespace}\ntype: Opaque\ndata:\n{data}"

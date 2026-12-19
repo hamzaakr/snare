@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Generator protocol and shared helpers (random material, URLs)."""
 
 import base64
@@ -15,6 +17,7 @@ from snare import config
 from snare.db.enums import DecoyType
 from snare.db.models import Decoy
 from snare.decoys.types import ArtifactFile, DecoyArtifact, DecoyPublicMaterial, DecoySecretMaterial
+from snare.dns.types import canary_hostname
 
 _ALNUM = string.ascii_letters + string.digits
 
@@ -28,6 +31,12 @@ class GeneratorContext:
     db_port: int = field(default_factory=lambda: config.SNARE__PUBLIC_TRAP_DB_PORT)
     ssh_host: str = field(default_factory=lambda: config.SNARE__PUBLIC_SSH_HOST)
     ssh_port: int = field(default_factory=lambda: config.SNARE__PUBLIC_SSH_PORT)
+    dns_zone: str = ""
+    """Workspace decoy zone; empty = no DNS canary in the material."""
+
+    def dns_host(self, canary_id: str) -> str | None:
+        """DNS canary name (`<canary_id>.<zone>`) to embed, or None when the zone is unset."""
+        return canary_hostname(canary_id, self.dns_zone)
 
     @property
     def trap_host(self) -> str:

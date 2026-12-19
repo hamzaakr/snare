@@ -60,6 +60,19 @@ default `snare-demo-123` if that is unset. Set `SNARE_SEED_PASSWORD` before
 seeding anywhere other than a laptop. Seeding also reads
 `SNARE_SENSOR_TOKEN_TRAP` and `SNARE_SENSOR_TOKEN_SSH` from `.env`.
 
+## Optional: DNS sensor
+
+The authoritative DNS sensor is off by default (Compose profile `dns`). Set the
+decoy zone in Settings, enroll a sensor of kind `dns`, put its token in
+`SNARE_SENSOR_TOKEN_DNS`, then:
+
+```bash
+docker compose --profile dns up -d dns
+```
+
+It listens on `SNARE_DNS_PORT` (default 5353, UDP and TCP). Delegate the zone to
+this host on port 53 as described in [DNS canaries](../dns.md).
+
 ## Stopping and resetting
 
 ```bash

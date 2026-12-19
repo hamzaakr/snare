@@ -42,7 +42,7 @@ from snare.engine.actors import (
 )
 from snare.engine.ai_evidence import ai_evidence
 from snare.engine.analysis import AlertDraft, SessionAnalysis, alert_drafts, analyze_session
-from snare.engine.context import DecoyInfo
+from snare.engine.context import DecoyInfo, dns_apex
 from snare.engine.deception import (
     HANDOFF_LINEAGE_PREFIX,
     HandoffRef,
@@ -563,7 +563,7 @@ async def process_event(
         tokens = {d.instruction_canary for d in await _workspace_decoys(db, caches, workspace_id)}
         event.instruction_canary_hit = event.instruction_canary in tokens
 
-    key = actor_key(workspace_id, event.src_ip, fp)
+    key = actor_key(workspace_id, event.src_ip, fp, dns_apex(event))
     async with redis.lock(
         f"lock:actor:{workspace_id}:{key}", timeout=LOCK_TTL_S, blocking_timeout=LOCK_TTL_S
     ):

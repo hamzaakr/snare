@@ -219,6 +219,25 @@ class SessionFeatures(_Frozen):
     tarpit_max_depth: int = 0
     tokens_burned_est: int = 0
     """ceil(tarpit_bytes / TOKENS_PER_BYTE_DIVISOR). Estimated."""
+    # DNS (decoy zone queries; all zero/None without DNS events)
+    dns_query_count: int = 0
+    dns_canary_resolutions: int = 0
+    """Queries for a name holding an active decoy's canary label (decoy use)."""
+    dns_unique_subdomains: int = 0
+    """Distinct names queried under one zone apex (max over apexes)."""
+    dns_label_entropy_mean: float = 0.0
+    """Mean Shannon entropy (bits/char) of the labels left of the apex, per query."""
+    dns_label_entropy_max: float = 0.0
+    dns_label_length_max: int = 0
+    """Longest single label (max 63)."""
+    dns_subdomain_length_mean: float = 0.0
+    """Mean length of the part left of the apex."""
+    dns_txt_null_ratio: float = 0.0
+    """Share of TXT and NULL queries."""
+    dns_nxdomain_ratio: float = 0.0
+    dns_interval_cv: float | None = None
+    """Coefficient of variation of the intervals between query bursts (None below 8
+    bursts). Near 0 = beacon-like periodicity."""
 
 
 # --- Scores ------------------------------------------------------------------

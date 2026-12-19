@@ -8,7 +8,7 @@ from snare.db.models import Event
 from snare.engine.context import DecoyMap, sort_events
 from snare.engine.deception import HandoffRef, deception_features
 from snare.engine.enrich import fingerprint_of
-from snare.engine.features import adaptation, agentic, breadth, credential, memory, timing
+from snare.engine.features import adaptation, agentic, breadth, credential, dns, memory, timing
 from snare.engine.types import EventFingerprint, SessionFeatures
 
 
@@ -48,7 +48,7 @@ def extract_features(
     """All session features from an in-memory event list."""
     ctx = build_context(events, decoys, linked_session_count, handoffs)
     values: dict[str, Any] = {"linked_session_count": linked_session_count}
-    for module in (timing, breadth, adaptation, credential, agentic, memory):
+    for module in (timing, breadth, adaptation, credential, agentic, memory, dns):
         values.update(module.compute(ctx))
     values.update(deception_features(ctx.events, ctx.handoffs))
     return SessionFeatures(**values)

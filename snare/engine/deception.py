@@ -17,7 +17,7 @@ from typing import Any
 
 from snare.db.enums import IOC_DEFAULT_CONFIDENCE, LURE_LAYER_ORDER, IocType, LureLayer
 from snare.db.models import Event
-from snare.engine.context import section, sort_events
+from snare.engine.context import is_dns_query, section, sort_events
 from snare.engine.enrich import fingerprint_of
 from snare.engine.types import (
     TOKENS_PER_BYTE_DIVISOR,
@@ -354,10 +354,11 @@ def extract_iocs(
 ) -> list[IocCandidate]:
     """Every indicator one event supports, deduplicated by (type, value).
 
-    `own_hosts` are decoy hostnames: URLs pointing at our own decoys are not IOCs.
+    `own_hosts` are decoy hostnames: URLs pointing at our own decoys are not IOCs. The
+    source of a DNS query is a recursive resolver, never an attacker indicator.
     """
     found: list[tuple[IocType, str]] = []
-    if ip := _norm_ip(event.src_ip or ""):
+    if not is_dns_query(event) and (ip := _norm_ip(event.src_ip or "")):
         found.append(ip)
     if ua := _clean(event.user_agent):
         found.append((IocType.USER_AGENT, ua))

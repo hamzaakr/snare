@@ -199,6 +199,41 @@ services:
       timeout: 5s
       retries: 10
 
+  # Authoritative DNS sensor for the workspace decoy zone (docs/dns.md). Opt-in:
+  # `docker compose --profile dns up -d` after setting the zone in Settings.
+  dns:
+    profiles: [dns]
+    build:
+      context: ./sensors
+      target: dns
+    ports:
+      - "${SNARE_DNS_PORT:-5353}:5353/udp"
+      - "${SNARE_DNS_PORT:-5353}:5353/tcp"
+    environment:
+      SNARE_API_URL: http://api:8000
+      SNARE_SENSOR_TOKEN: ${SNARE_SENSOR_TOKEN_DNS:-}
+      SNARE_DNS_LISTEN: 0.0.0.0:5353
+      SNARE_DNS_ANSWER_A: ${SNARE_DNS_ANSWER_A:-}
+      SNARE_DNS_ANSWER_AAAA: ${SNARE_DNS_ANSWER_AAAA:-}
+      SNARE_DNS_NS: ${SNARE_DNS_NS:-}
+      SNARE_DNS_NS_A: ${SNARE_DNS_NS_A:-}
+      SNARE_DNS_NS_AAAA: ${SNARE_DNS_NS_AAAA:-}
+      SNARE_DNS_TTL: ${SNARE_DNS_TTL:-60}
+      SNARE_DNS_RATE_LIMIT: ${SNARE_DNS_RATE_LIMIT:-20}
+      SNARE_DNS_RATE_BURST: ${SNARE_DNS_RATE_BURST:-40}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "/dns", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   ui:
     build:
       context: .

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from functools import cache
 from typing import Any
 
-from snare.db.enums import RuleScope
+from snare.db.enums import Protocol, RuleScope
 from snare.db.models import Event
 from snare.engine.context import DecoyMap, sort_events
 from snare.engine.deception import HandoffRef, handoff_event_context
@@ -38,6 +38,11 @@ MAX_EVENT_IDS = 20
 MAX_CONDITION_NODES = 64
 MAX_REGEX_LENGTH = 256
 MAX_CIDRS = 256
+_EVENT_SECTIONS = (
+    *("http", "ssh", "mcp", "aws", "db", "dns"),
+    *("response", "lure", "disclosure", "tarpit"),
+)
+"""Protocol and deception sections of `events.request` exposed to rules."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,8 +55,13 @@ class ActiveRule:
 
 
 def uses_decoy_credential(ctx: Mapping[str, Any]) -> bool:
-    """A decoy or handed-off credential was presented: never covered by an exception."""
-    return bool(ctx.get("credential_used")) or bool((ctx.get("handoff") or {}).get("used"))
+    """A decoy or handed-off credential was presented, or a decoy's DNS canary resolved:
+    never covered by an exception."""
+    return (
+        bool(ctx.get("credential_used"))
+        or bool((ctx.get("handoff") or {}).get("used"))
+        or (ctx.get("protocol") == Protocol.DNS.value and bool(ctx.get("canary_hit")))
+    )
 
 
 def excepted(rule: ActiveRule, ctx: Mapping[str, Any]) -> bool:
@@ -262,7 +272,7 @@ def event_context(
         if decoy
         else {},
     }
-    for name in ("http", "ssh", "mcp", "aws", "db", "response", "lure", "disclosure", "tarpit"):
+    for name in _EVENT_SECTIONS:
         value = req.get(name)
         ctx[name] = value if isinstance(value, dict) else {}
     cfp = req.get("fingerprint")

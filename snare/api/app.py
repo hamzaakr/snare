@@ -19,6 +19,7 @@ from snare.connectors.router import router as connectors_router
 from snare.db.engine import dispose_engine, get_async_session_context_manager
 from snare.decoys.router import catalog_router as decoy_types_router
 from snare.decoys.router import router as decoys_router
+from snare.dns.router import router as dns_settings_router
 from snare.events.router import router as events_router
 from snare.feeds.router import router as feeds_router
 from snare.graph.router import router as graph_router
@@ -111,6 +112,7 @@ def create_app() -> FastAPI:
         feeds_router,
         connectors_router,
         lure_settings_router,
+        dns_settings_router,
     ):
         api.include_router(router)
     app.include_router(api)

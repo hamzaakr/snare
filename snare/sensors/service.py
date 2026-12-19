@@ -36,7 +36,7 @@ def install_command(kind: SensorKind, token: str) -> str:
     return (
         f"docker run -d --name snare-{kind.value} --restart unless-stopped "
         f"-e SNARE_API_URL={config.SNARE__API_URL} -e SNARE_SENSOR_TOKEN={token} "
-        f"snare/{'trap' if kind is SensorKind.TRAP else 'ssh'}:latest"
+        f"snare/{kind.value}:latest"
     )
 
 
