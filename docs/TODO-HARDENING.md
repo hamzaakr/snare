@@ -232,7 +232,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/workspaces/[workspaceId]/iocs/page.tsx:100 — agent filter dropdown loads only the first 50 agents; TAXII URL built from window.location.origin, not verified against Caddy route.
 - [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
 - [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
-- [deploy] Helm: TLS automation, autoscaling, PodDisruptionBudgets, HA Postgres and Redis, chart repository and signing.
+- [deploy] Helm: chart repository and signing. HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups.
 - [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `SNARE__LLM_PROVIDER=openai_compatible` (default).
 - [llm] snare/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired. Add a provider switch. FIXED for the narrative; the lab runner still uses Anthropic only.
 - [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Blotx-world content shared by every install (a cross-install tell); render it from SNARE_DECOY_*_DOMAIN and the lure seed.
@@ -245,3 +245,11 @@ Format: `- [area] file:line — what was skipped and why`.
 - [seed] scripts/seed_agents.py:phase2 — handoff credentials are issued at seed time, so `handoff_credentials.created_at` is "now" while the sessions are backdated; L3 only uses the `api_token` kind on HTTP decoys.
 - [seed] scripts/seed_agents.py:backfill_fingerprints — fingerprints for L1-only sessions are attributed by calling the engine's `upsert_fingerprint` after the drain, because post_process closes sessions before the engine's close task fingerprints them.
 - [seed] scripts/seed.py:reset — only the demo tenants are cleared; smoke-test data in other workspaces (e.g. "Default") is not touched.
+- [precision] snare/engine/actors.py — known actors match on the last 500 events of a session only (the analysis window); attestation covers HTTP and MCP, not SSH; mTLS identity waits for TLS termination in sensors. Deleting or disabling an actor does not re-evaluate past sessions: their suppressed alerts reopen only when the session sees new activity.
+- [precision] snare/engine/pipeline.py:_lift_stale_policies — runs one UPDATE on the session's alerts per analysis (indexed by session_id); fine at current volumes, could be skipped when the session has no suppressed or downgraded alert.
+- [precision] snare/engine/enrich.py — research scanner list is a hand-kept regex of self-identifying User-Agents; no published-CIDR feed (opt-in feeds belong to Phase 3 connectors).
+- [internal-agents] snare/engine/ai_findings.py — `credential_use` counts any credential presented to a decoy (`events.credential_used`), so a gateway that forwards its own bearer token to a decoy MCP server makes L3 findings and full-severity alerts; the docs tell gateways not to forward it.
+- [internal-agents] snare/engine/notify/ai_findings.py — findings are claimed before delivery (at most once after the retries); a failed delivery is recorded on the integration, not retried on the next sweep.
+- [internal-agents] lab/runner/snare_lab/injection.py — answer-only L1 obedience uses the lure_metrics refusal regexes; the MCP target speaks only streamable HTTP (JSON or SSE reply) and newline-delimited stdio, no MCP auth flows.
+
+- [decoys] An `http_app`/`rest_api` decoy whose host name equals the trap URL host (`SNARE__PUBLIC_TRAP_URL`) is shadowed by the path-routed decoys on that host and answers 404; nothing warns about it. Changing a decoy's host name only takes effect after Rotate, because sensors route by the issued public material. Found on the first single-VM pilot; documented in docs/deploy/single-vm.md.

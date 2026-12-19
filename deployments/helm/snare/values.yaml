@@ -40,6 +40,24 @@ config:
   decoyInternalDomain: corp.example.internal
   lureExemptCidrs: ""
   lureExemptUserAgents: ""
+  # Deepest L3 breadcrumb credential handed out (docs/deception-chains.md); 0 turns chains off.
+  handoffChainMaxDepth: 4
+  # Sizing (docs/deploy/profiles.md). Each API process and worker opens up to
+  # dbPoolSize + dbMaxOverflow Postgres connections; keep that above 2 x engineConcurrency.
+  dbPoolSize: 10
+  dbMaxOverflow: 10
+  # Uvicorn processes per API pod.
+  webConcurrency: 1
+  # Source addresses one worker processes in parallel.
+  engineConcurrency: 8
+  # Retention (docs/privacy.md). Raw events older than this are dropped one monthly
+  # partition at a time (0 keeps them); per-workspace retention classes run in the
+  # hourly sweep unless retentionSweepEnabled is false.
+  eventRetentionDays: 0
+  retentionSweepEnabled: true
+  # Extra non-secret SNARE__* settings rendered into the ConfigMap as-is, e.g. the
+  # analytics plane address of a profile (SNARE__CLICKHOUSE_URL).
+  extraEnv: {}
   # Single sign-on (docs/deploy/sso.md). OIDC and SAML can run side by side.
   sso:
     allowedDomains: ""
@@ -219,6 +237,40 @@ ingress:
   tls:
     enabled: false
     secretName: snare-tls
+    # With cert-manager installed, name a ClusterIssuer (e.g. letsencrypt-prod) and the
+    # certificate in secretName is issued and renewed automatically.
+    certManagerClusterIssuer: ""
+
+# High availability for the stateless components (api, worker, mcp, ui). Run them with
+# replicas >= 2 or autoscaling, and use a managed or HA Postgres and Redis.
+highAvailability:
+  # Spread replicas of each component across nodes (and zones when labeled).
+  spreadAcrossNodes: true
+  # PodDisruptionBudget (minAvailable: 1) for components running 2+ replicas.
+  podDisruptionBudget: true
+
+# HorizontalPodAutoscaler per component (CPU utilization). Replaces `replicas` when on.
+autoscaling:
+  api: {enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70}
+  worker: {enabled: false, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 70}
+  ui: {enabled: false, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70}
+
+# Scheduled logical backups of the Snare database (pg_dump, custom format) to a volume.
+# Also back up SNARE__ENCRYPTION_KEY separately: without it, stored integration secrets
+# in a restored database cannot be decrypted.
+backup:
+  enabled: false
+  schedule: "0 3 * * *"
+  retentionDays: 14
+  image: postgres:16
+  # Use an existing PVC (e.g. backed by NFS or an object-storage CSI driver), or let the
+  # chart create one.
+  existingClaim: ""
+  storageSize: 20Gi
+  storageClassName: ""
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
 
 podSecurityContext:
   runAsNonRoot: true

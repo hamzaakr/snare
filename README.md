@@ -119,9 +119,53 @@ just seed          # demo org (Blotx profile), decoys, attack sessions, agents
 just demo-attack   # watch a scripted AI agent walk the lure ladder
 ```
 
-Open http://localhost:8080 and sign in with `hakrouti@blotx.io`
-/ `snare-demo-123` (demo data only). The trap listens on `:8081` (HTTP, MCP,
-AWS-like) and `:2222` (SSH).
+Open http://localhost:8080 and sign in with `hakrouti@blotx.io` /
+`snare-demo-123` (demo data only). The trap listens on `:8081` (HTTP, MCP, AWS-like) and
+`:2222` (SSH). Without `just seed`, the first account you register bootstraps your own
+organization.
+
+Useful recipes: `just health`, `just logs`, `just gate` (lint, tests, builds),
+`just demo-reset`, `just lab-run layered-lures <model>`, `just bench <profile>`.
+
+## Deploy it in your environment
+
+1. **Pick a size.** [Deployment profiles](docs/deploy/profiles.md): Starter (one small VM,
+   Postgres), Medium (partitioned Postgres, more workers), Large (ClickHouse analytics,
+   horizontal workers). Measure your own numbers with the [benchmark](docs/deploy/benchmark.md).
+2. **Run the control plane** on [one VM in production](docs/deploy/single-vm.md) (HTTPS
+   console, decoys on a public address), with [Docker Compose](docs/deploy/compose.md) or the signed
+   [Helm chart](docs/deploy/helm.md) (HA, TLS, backups). Air-gapped installs:
+   [air-gapped.md](docs/deploy/air-gapped.md). Upgrades: [upgrade.md](docs/deploy/upgrade.md).
+3. **Make the bait look like you.** Set `SNARE_DECOY_DOMAIN` and
+   `SNARE_DECOY_INTERNAL_DOMAIN` and, optionally, per-decoy bait settings
+   ([bait.md](docs/bait.md)). Bait is derived from your install seed, so it is unique.
+4. **Place sensors next to real assets.** Enroll a sensor in the UI and run the static
+   binary or image on the hosts and networks you want covered
+   ([sensor-binary.md](docs/deploy/sensor-binary.md)). Terminate TLS on the trap to get
+   JA4 and SNI. Delegate a decoy DNS zone to the [DNS sensor](docs/dns.md).
+5. **Exempt your own automation** with known actors and attestation
+   ([precision.md](docs/precision.md)) and keep the tarpit caps and kill switch at hand.
+6. **Sign in with your IdP** ([sso.md](docs/deploy/sso.md)) and set retention and
+   pseudonymization for your jurisdiction ([privacy.md](docs/privacy.md),
+   [pilot-guide.md](docs/pilot-guide.md)).
+7. **Optional:** the [analytics plane](docs/analytics.md) for patient-zero hunts over
+   your telemetry, the [high-interaction honeynet](docs/honeynet.md) after its preflight
+   passes, and the [lab](docs/lab.md) to test models and your own agents.
+
+All settings are environment variables documented in [.env.example](.env.example); the
+Helm chart exposes the same settings in `values.yaml`.
+
+## Integrate it with your stack
+
+| You have | Snare gives you |
+| --- | --- |
+| SIEM (Splunk, Elastic, Sentinel, QRadar, Wazuh...) | Alerts and IOC changes over signed webhook, Splunk HEC or syslog (RFC 5424, OCSF) |
+| Threat-intel platform (OpenCTI, MISP...) | TAXII 2.1 feed, STIX 2.1 / MISP / CSV export, MISP connector |
+| Firewall, proxy, DNS filter | Block feeds (EDL) of IPs, domains, URLs with a mandatory allowlist |
+| Reputation services | AbuseIPDB, GreyNoise, CrowdSec, MISP, GeoIP connectors, or your own via the SDK |
+| Identity provider | OIDC and SAML 2.0 SSO |
+| AI assistants | MCP server with read tools and `create_decoy` |
+| Your scripts | REST API (OpenAPI) with workspace API keys |
 
 Useful targets: `just health`, `just gate` (lint, tests, builds),
 `just gen-client` (regenerate the frontend API client), `just demo-reset`,

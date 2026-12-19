@@ -81,7 +81,6 @@ jobs:
             --set backup.enabled=true --set ingress.enabled=true --set ingress.tls.enabled=true \
             --set ingress.tls.certManagerClusterIssuer=letsencrypt-prod \
             --set config.oidc.issuer=https://login.example.com --set config.oidc.clientId=snare \
-            --set trap.tls.enabled=true --set trap.tls.secretName=snare-trap-tls \
             > /dev/null
 
   go:

@@ -59,3 +59,34 @@ data:
   SNARE__SAML_GROUPS_ATTRIBUTE: {{ .Values.config.saml.groupsAttribute | quote }}
   SNARE__LURE_EXEMPT_CIDRS: {{ .Values.config.lureExemptCidrs | quote }}
   SNARE__LURE_EXEMPT_USER_AGENTS: {{ .Values.config.lureExemptUserAgents | quote }}
+  SNARE__HANDOFF_CHAIN_MAX_DEPTH: {{ .Values.config.handoffChainMaxDepth | toString | quote }}
+  {{- if .Values.analytics.enabled }}
+  {{- $a := .Values.analytics }}
+  SNARE__CLICKHOUSE_URL: {{ required "analytics.clickhouse.url is required when analytics.enabled" $a.clickhouse.url | quote }}
+  SNARE__CLICKHOUSE_USER: {{ $a.clickhouse.user | quote }}
+  SNARE__CLICKHOUSE_DATABASE: {{ $a.clickhouse.database | quote }}
+  SNARE__CLICKHOUSE_MAINTENANCE_USER: {{ $a.clickhouse.maintenanceUser | quote }}
+  SNARE__CLICKHOUSE_QUERY_TIMEOUT_SECONDS: {{ $a.clickhouse.queryTimeoutSeconds | toString | quote }}
+  SNARE__CLICKHOUSE_MAX_ROWS: {{ $a.clickhouse.maxRows | toString | quote }}
+  SNARE__HUNT_LOOKBACK_DAYS: {{ $a.huntLookbackDays | toString | quote }}
+  SNARE__ANALYTICS_SHARED_TELEMETRY: {{ $a.sharedTelemetry | toString | quote }}
+  {{- with $a.internalCidrs }}
+  SNARE__ANALYTICS_INTERNAL_CIDRS: {{ . | quote }}
+  {{- end }}
+  SNARE__ANALYTICS_EXCLUDE_CIDRS: {{ $a.excludeCidrs | quote }}
+  SNARE__DETECTORS_ENABLED: {{ $a.detectors.enabled | toString | quote }}
+  SNARE__DETECTOR_WINDOW_SECONDS: {{ $a.detectors.windowSeconds | toString | quote }}
+  SNARE__DETECTOR_BASELINE_DAYS: {{ $a.detectors.baselineDays | toString | quote }}
+  SNARE__DETECTOR_ZSCORE: {{ $a.detectors.zscore | toString | quote }}
+  SNARE__DETECTOR_FOREST_THRESHOLD: {{ $a.detectors.forestThreshold | toString | quote }}
+  SNARE__DETECTOR_MODEL_PATH: {{ $a.detectors.modelPath | quote }}
+  {{- end }}
+  SNARE__DB_POOL_SIZE: {{ .Values.config.dbPoolSize | toString | quote }}
+  SNARE__DB_MAX_OVERFLOW: {{ .Values.config.dbMaxOverflow | toString | quote }}
+  WEB_CONCURRENCY: {{ .Values.config.webConcurrency | toString | quote }}
+  SNARE__ENGINE_CONCURRENCY: {{ .Values.config.engineConcurrency | toString | quote }}
+  SNARE__EVENT_RETENTION_DAYS: {{ .Values.config.eventRetentionDays | toString | quote }}
+  SNARE__RETENTION_SWEEP_ENABLED: {{ .Values.config.retentionSweepEnabled | toString | quote }}
+  {{- range $key, $value := .Values.config.extraEnv }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
