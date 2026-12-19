@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """IOC API schemas, including TAXII 2.1 resources (read-only)."""
 
 import uuid
@@ -6,6 +8,7 @@ from typing import Literal
 
 from pydantic import Field, JsonValue, computed_field
 
+from snare.connectors.schemas import IocEnrichmentRead
 from snare.db.enums import IocState, IocType
 from snare.iocs.types import ioc_state
 from snare.schemas import Schema, WorkspaceResourceRead
@@ -38,6 +41,8 @@ class IocRead(WorkspaceResourceRead):
     """Last sighting plus the type's validity; a new sighting extends it."""
     revoked_at: datetime | None
     revoked_reason: str | None
+    enrichments: list[IocEnrichmentRead] = Field(default_factory=list)
+    """Cached lookups by enrich connectors (list endpoint only)."""
 
     @computed_field
     @property
@@ -54,7 +59,7 @@ class IocRevoke(Schema):
 
 
 type StixObject = dict[str, JsonValue]
-"""A STIX 2.1 SDO/SRO/SCO. Export emits `identity` (Decoy, created_by_ref), `indicator`
+"""A STIX 2.1 SDO/SRO/SCO. Export emits `identity` (Snare, created_by_ref), `indicator`
 (one per IOC, pattern per type), `observed-data`, `threat-actor` (one per agent fingerprint,
 `threat_actor_types: ["unknown"]`, name = claimed model/operator) and `relationship`
 (`indicator indicates threat-actor`). Heterogeneous by design, so untyped here."""

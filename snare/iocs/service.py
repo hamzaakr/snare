@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from snare.audit.service import record
 from snare.auth.dependencies import api_key_token
 from snare.auth.security import sha256_hex
+from snare.connectors.service import ConnectorService
 from snare.db.enums import IocExportFormat, IocState, IocType
 from snare.db.models import AgentFingerprint, ApiKey, Ioc, Workspace
 from snare.iocs.schemas import (
@@ -77,7 +78,16 @@ class IocService(BaseWorkspaceService):
         rows, nxt = await paginate(
             self.session, self._stmt(f), ts_col=Ioc.last_seen_at, id_col=Ioc.id, params=params
         )
-        return CursorPage(items=[IocRead.model_validate(r) for r in rows], next_cursor=nxt)
+        found = await ConnectorService(self.session, self.role).enrichments(
+            [(r.type, r.value) for r in rows]
+        )
+        items = [
+            IocRead.model_validate(r).model_copy(
+                update={"enrichments": found.get((r.type, r.value), [])}
+            )
+            for r in rows
+        ]
+        return CursorPage(items=items, next_cursor=nxt)
 
     async def _row(self, ioc_id: uuid.UUID) -> Ioc:
         row = await self.session.scalar(

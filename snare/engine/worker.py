@@ -3,7 +3,8 @@
 - consumer group `engine` on `snare:events` -> pipeline per event
 - consumer group `notify` on `snare:alerts` -> integrations dispatch
 - every 60 s: close idle sessions (+ narrative when the LLM is enabled), redeliver
-  unprocessed events, and push IOC changes to integrations with `send_iocs`
+  unprocessed events, push IOC changes to integrations with `send_iocs`, and run
+  connectors (lookups, planned share/respond actions, approved actions)
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -28,6 +29,7 @@ from redis.exceptions import ResponseError
 from sqlalchemy import select
 
 from snare import config
+from snare.connectors.runner import run_connectors
 from snare.db.engine import dispose_engine, get_async_session_context_manager
 from snare.db.enums import AlertStatus
 from snare.db.models import Alert, Integration
@@ -289,6 +291,16 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                 logger.info("pushed {} IOC change(s) to integrations", pushed)
         except Exception:
             logger.exception("IOC push failed")
+        try:
+            async with get_async_session_context_manager() as db:
+                enriched, planned, executed = await run_connectors(db)
+            if enriched or planned or executed:
+                logger.info(
+                    "connectors: {} lookup(s), {} action(s) planned, {} executed",
+                    enriched, planned, executed,
+                )  # fmt: skip
+        except Exception:
+            logger.exception("connector sweep failed")
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 
