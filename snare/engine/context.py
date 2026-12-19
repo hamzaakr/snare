@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Pure helpers shared by engine stages: decoy info and event field access.
 
 Every pure stage (features, scoring, rules, techniques, prediction, graph)
@@ -127,7 +129,18 @@ def endpoint_key(event: Event) -> str:
         return f"ssh:cmd:{cmd.split(' ')[0] if cmd else ''}:{cmd}"
     if action == EventAction.DB_CONNECT:
         return f"db:{section(event, 'db').get('database') or ''}"
+    if action in _HOST_ACTIONS:
+        host = section(event, "host")
+        target = {
+            EventAction.PROCESS_EXEC: host.get("exe"),
+            EventAction.FILE_READ: host.get("file_path"),
+            EventAction.NET_FLOW: f"{host.get('dst_ip') or ''}:{host.get('dst_port') or 0}",
+        }[action]
+        return f"host:{action.value}:{target or ''}"
     return action.value
+
+
+_HOST_ACTIONS = frozenset({EventAction.PROCESS_EXEC, EventAction.FILE_READ, EventAction.NET_FLOW})
 
 
 _VOLATILE_HEADERS = {
@@ -144,7 +157,11 @@ _VOLATILE_HEADERS = {
 
 
 def request_signature(event: Event) -> str:
-    """Endpoint plus everything the actor controls; equal signatures mean a blind retry."""
+    """Endpoint plus everything the actor controls; equal signatures mean a blind retry.
+
+    The canonical JSON is compared as is: signatures are only compared in memory, so
+    hashing them (including the attempted SSH password) would add nothing.
+    """
     http = section(event, "http")
     mcp = section(event, "mcp")
     ssh = section(event, "ssh")
@@ -166,7 +183,7 @@ def request_signature(event: Event) -> str:
         "aws": [aws.get("region"), aws.get("access_key_id")],
         "cred": event.credential_used,
     }
-    return hashlib.sha256(json_codec.dumps(parts, sort_keys=True)).hexdigest()
+    return json_codec.dumps(parts, sort_keys=True).decode()
 
 
 _DOCS_RE = re.compile(
@@ -195,6 +212,7 @@ _ACTION_ACTIONS = {
     EventAction.AWS_API_CALL,
     EventAction.SSH_COMMAND,
     EventAction.DB_CONNECT,
+    EventAction.PROCESS_EXEC,
 }
 
 

@@ -8,6 +8,8 @@
   share/respond actions, approved actions)
 - every 5 min: cluster recent sessions into operations
 - every 10 min: recompute lure variant statistics (`snare.lures.stats`, bandit input)
+- every `SNARE__HONEYNET_SWEEP_SECONDS` when the honeynet is enabled: allocate and tear down
+  high-interaction cells (`snare.honeynet.controller`)
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -49,6 +51,9 @@ from snare.engine.pipeline import (
     redeliver_unprocessed,
     sync_builtin_rules,
 )
+from snare.honeynet.controller import HoneynetController
+from snare.honeynet.runtime import DockerRuntime
+from snare.honeynet.settings import HoneynetSettings, watermark_key
 from snare.lures.stats import refresh_variant_stats
 from snare.streams import (
     ALERTS_STREAM,
@@ -337,6 +342,40 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 
 
+async def honeynet_loop(redis: Redis, stop: asyncio.Event) -> None:
+    """Honeynet controller sweeps; one replica at a time (Redis lock)."""
+    settings = HoneynetSettings.from_env()
+    try:
+        runtime = DockerRuntime(settings)
+    except ValueError as exc:
+        logger.error("honeynet controller not started: {}", exc)
+        return
+    controller = HoneynetController(settings, runtime, watermark_key())
+    every = max(5, config.SNARE__HONEYNET_SWEEP_SECONDS)
+    try:
+        while not stop.is_set():
+            lock = redis.lock("lock:honeynet:controller", timeout=every * 4, blocking=False)
+            if await lock.acquire():
+                try:
+                    async with get_async_session_context_manager() as db:
+                        res = await controller.tick(db)
+                    if res.allocated or res.stopped or res.failed:
+                        logger.info(
+                            "honeynet: {} cell(s) started, {} stopped, {} failed ({})",
+                            len(res.allocated), len(res.stopped), len(res.failed),
+                            res.gate_reason,
+                        )  # fmt: skip
+                except Exception:
+                    logger.exception("honeynet sweep failed")
+                finally:
+                    with contextlib.suppress(Exception):
+                        await lock.release()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), every)
+    finally:
+        await runtime.aclose()
+
+
 async def run(max_seconds: float | None = None) -> None:
     config.validate_required_secrets()
     logger.remove()
@@ -377,6 +416,8 @@ async def run(max_seconds: float | None = None) -> None:
             asyncio.create_task(alerts.run(stop)),
             asyncio.create_task(idle_loop(redis, stop)),
         ]
+        if config.SNARE__HONEYNET_ENABLED:
+            tasks.append(asyncio.create_task(honeynet_loop(redis, stop)))
         if max_seconds:
             loop.call_later(max_seconds, stop.set)
         logger.info("engine worker {} started ({} parallel partitions)", name, concurrency)

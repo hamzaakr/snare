@@ -117,6 +117,12 @@ Format: `- [area] file:line — what was skipped and why`.
 - [docs] docs/deploy/air-gapped.md — "no telemetry" is from a code search only (no telemetry hook found), not from a network capture.
 - [seed] scripts/seed.py:1222 — demo password falls back to `snare-demo-123` when `SNARE_SEED_PASSWORD` is unset.
 
+- [honeynet] snare/honeynet/cell.py — the literal 169.254.169.254 is not served inside cells (Docker refuses overlapping subnets across concurrent cells); the fake IMDS is advertised via `AWS_EC2_METADATA_SERVICE_ENDPOINT` and AWS config files. Serving the address needs a per-cell route or the microVM step.
+- [honeynet] deployments/honeynet/images — cell images, the Samba DC capability set and Falco's gVisor engine wiring were written without Docker/gVisor available; only the Python/Go control and mapping code is unit-tested. Run a full cell on a lab host before release.
+- [honeynet] sensors/internal/hostfwd — Tetragon (eBPF) cannot see inside gVisor; its mapping is only useful with Kata guests or unsandboxed lab cells. Zeek and TTY capture are documented, not wired.
+- [honeynet] snare/honeynet/controller.py — routing reaches sensors at their next config pull (30 s); manual stop expires the route at once but containers go at the next sweep. Orphan reaping removes any container labelled `snare.honeynet.cell` without a live row.
+- [honeynet] sensors/internal/ssh/honeynet.go — the SSH relay is a raw TCP pipe, so the SSH sensor records only `ssh.connect`; credentials and commands inside the cell come from host telemetry.
+
 ## Decisions
 - [decision] components.json — shadcn CLI v4 no longer offers the `new-york` style; used preset `nova` with `--base radix` (style `radix-nova`, base color neutral). `form` was not in the current registry and is not installed; use `field` if needed.
 - [decision] frontend — Next.js 16.5 with Tailwind v4 and React 19.3.
@@ -175,6 +181,13 @@ Format: `- [area] file:line — what was skipped and why`.
 - [decision] dns — rate-limited queries (default 20/s per IPv4 /24 or IPv6 /56) are dropped without an event; tunneling volume above the limit is under-counted by design (anti-amplification first).
 - [decision] internal agents — the organization's own AI agents are known actors with the `internal_agent` policy (same matching, attestation keys and audit), not a new table; their alerts are capped at `low` (constant `INTERNAL_AGENT_MAX_SEVERITY`) and not notified, decoy use keeps full severity (rule 6). One AI finding per (agent, decoy, layer); a resolved finding reopens on newer evidence.
 - [decision] internal agents — planted documents for AI agents are `document` decoys with a `surface` (no new decoy type); the lab's injection-resistance tools are simulated, never executed.
+- [decision] lab — C2, DNS tunneling and exfiltration scenarios use deterministic synthetic generators (stdlib sockets, random filler payloads), never real C2 tools; targets must be `*.range.internal` names resolving inside private lab CIDRs, checked for the whole plan before any packet, with a 20/s hard rate ceiling.
+- [decision] dataset — `snare-dataset export` reads Postgres directly (operator CLI, no API endpoint); IPs are pseudonymized by default with HMAC-SHA256 (random per-export key unless `SNARE__DATASET_PSEUDONYM_KEY` is set) and presented credentials are exported only as a boolean; pyarrow is an optional extra (`dataset`), JSONL needs nothing.
+- [decision] benchmark — reports are pure functions of lab result files (no timestamps, sorted keys) so they are byte-reproducible; nothing is uploaded and `--sample` reports refuse non-fixture inputs.
+- [decision] honeynet — gVisor (`runsc`) first; Kata runtimes are accepted by the preflight but unexercised. Cells are created by the engine worker through the Docker Engine API (httpx over the socket or mutual TLS), never via the Docker SDK. One global preflight per install (the honeynet host is shared by workspaces); cells, routes and attribution are per workspace.
+- [decision] honeynet — the preflight probe runs on a non-internal bridge so egress/IMDS/production checks prove the infrastructure layer; probe targets must be `ip:port` literals and every production CIDR needs a target. A TCP reset counts as reachable.
+- [decision] honeynet — host telemetry uses a new sensor kind `honeynet` (Go `cmd/hostfwd`) rather than reusing trap/ssh: it has its own token, heartbeat and config (cell routes only), and the ingest path stays the signed sensor path. Cell events join the attacker's actor through `cell_id` instead of the address-based actor key.
+- [decision] honeynet — the fake IMDS key is registered as a handoff credential on the workspace's oldest active AWS decoy (when one exists) so its use at the trap alerts with a `handoff:` lineage.
 
 ## Later
 - [mcp] snare/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.

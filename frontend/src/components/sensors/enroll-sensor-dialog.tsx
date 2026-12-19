@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { useState } from "react";
@@ -111,6 +114,9 @@ export function EnrollSensorDialog({
                     <SelectItem value="ssh">SSH honeypot</SelectItem>
                     <SelectItem value="dns">
                       DNS (authoritative for the decoy zone)
+                    </SelectItem>
+                    <SelectItem value="honeynet">
+                      Honeynet telemetry (Falco/Tetragon forwarder)
                     </SelectItem>
                   </SelectContent>
                 </Select>

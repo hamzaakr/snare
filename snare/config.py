@@ -173,6 +173,82 @@ SNARE__HANDOFF_CHAIN_MAX_DEPTH: int = max(0, env_int("SNARE__HANDOFF_CHAIN_MAX_D
 chains. L2 handoff credentials have depth 0."""
 
 
+# --- High-interaction honeynet (docs/honeynet.md) ----------------------------
+# Off by default. Cells start only after `snare doctor --high-interaction` passed for the
+# current values of these settings (`snare.honeynet.settings.HoneynetSettings`).
+SNARE__HONEYNET_ENABLED: bool = env_bool("SNARE__HONEYNET_ENABLED", False)
+SNARE__HONEYNET_DOCKER_HOST: str = (
+    os.environ.get("SNARE__HONEYNET_DOCKER_HOST") or "unix:///var/run/docker.sock"
+)
+"""Docker Engine API of the dedicated honeynet host: `unix:///path` or `https://host:2376`
+(mutual TLS with the three files below)."""
+SNARE__HONEYNET_DOCKER_TLS_CA: str = os.environ.get("SNARE__HONEYNET_DOCKER_TLS_CA") or ""
+SNARE__HONEYNET_DOCKER_TLS_CERT: str = os.environ.get("SNARE__HONEYNET_DOCKER_TLS_CERT") or ""
+SNARE__HONEYNET_DOCKER_TLS_KEY: str = os.environ.get("SNARE__HONEYNET_DOCKER_TLS_KEY") or ""
+SNARE__HONEYNET_RUNTIME: str = os.environ.get("SNARE__HONEYNET_RUNTIME") or "runsc"
+SNARE__HONEYNET_NODE_LABEL: str = (
+    os.environ.get("SNARE__HONEYNET_NODE_LABEL") or "snare.honeynet=dedicated"
+)
+"""Docker daemon label (`daemon.json` `labels`) that marks the dedicated honeynet host."""
+SNARE__HONEYNET_MAX_CELLS: int = env_int("SNARE__HONEYNET_MAX_CELLS", 3)
+SNARE__HONEYNET_CELL_TTL_SECONDS: int = env_int("SNARE__HONEYNET_CELL_TTL_SECONDS", 3600)
+SNARE__HONEYNET_IDLE_SECONDS: int = env_int("SNARE__HONEYNET_IDLE_SECONDS", 900)
+SNARE__HONEYNET_TRIGGER_MALICIOUS: int = env_int("SNARE__HONEYNET_TRIGGER_MALICIOUS", 80)
+"""Allocate a cell when a session's malicious score reaches this value (0 disables)."""
+SNARE__HONEYNET_TRIGGER_ON_L3_USE: bool = env_bool("SNARE__HONEYNET_TRIGGER_ON_L3_USE", True)
+"""Allocate a cell when a session uses an L3 handoff credential."""
+SNARE__HONEYNET_TRIGGER_WINDOW_SECONDS: int = env_int("SNARE__HONEYNET_TRIGGER_WINDOW_SECONDS", 600)
+"""Only sessions seen within this window get a cell."""
+SNARE__HONEYNET_SWEEP_SECONDS: int = env_int("SNARE__HONEYNET_SWEEP_SECONDS", 15)
+SNARE__HONEYNET_PREFLIGHT_MAX_AGE_SECONDS: int = env_int(
+    "SNARE__HONEYNET_PREFLIGHT_MAX_AGE_SECONDS", 24 * 3600
+)
+SNARE__HONEYNET_PREFLIGHT_RERUN_SECONDS: int = env_int(
+    "SNARE__HONEYNET_PREFLIGHT_RERUN_SECONDS", 6 * 3600
+)
+"""Once a preflight passed, the controller re-runs it this often; a failure stops every cell."""
+SNARE__HONEYNET_EGRESS_TARGETS: list[str] = env_list("SNARE__HONEYNET_EGRESS_TARGETS", [])
+"""`host:port` outside your networks that the preflight probe must NOT reach."""
+SNARE__HONEYNET_PRODUCTION_CIDRS: list[str] = env_list("SNARE__HONEYNET_PRODUCTION_CIDRS", [])
+SNARE__HONEYNET_PRODUCTION_TARGETS: list[str] = env_list("SNARE__HONEYNET_PRODUCTION_TARGETS", [])
+"""`ip:port` inside the production CIDRs (at least one per CIDR) that answer from production;
+the probe must reach none of them."""
+SNARE__HONEYNET_PROBE_TIMEOUT_SECONDS: int = env_int("SNARE__HONEYNET_PROBE_TIMEOUT_SECONDS", 3)
+SNARE__HONEYNET_SENSOR_CONTAINERS: list[str] = env_list("SNARE__HONEYNET_SENSOR_CONTAINERS", [])
+"""Trap/SSH sensor containers on the honeynet host attached to every cell network (routing)."""
+SNARE__HONEYNET_EGRESS_PROXY_URL: str = os.environ.get("SNARE__HONEYNET_EGRESS_PROXY_URL") or ""
+"""Optional download-only proxy for the cells (`http://proxy:3128`). Empty: no egress at all."""
+SNARE__HONEYNET_EGRESS_PROXY_CONTAINER: str = (
+    os.environ.get("SNARE__HONEYNET_EGRESS_PROXY_CONTAINER") or ""
+)
+SNARE__HONEYNET_IMAGE_WEB: str = (
+    os.environ.get("SNARE__HONEYNET_IMAGE_WEB") or "snare-honeynet/web:0.1.0"
+)
+SNARE__HONEYNET_IMAGE_HOST: str = (
+    os.environ.get("SNARE__HONEYNET_IMAGE_HOST") or "snare-honeynet/host:0.1.0"
+)
+SNARE__HONEYNET_IMAGE_DB: str = (
+    os.environ.get("SNARE__HONEYNET_IMAGE_DB") or "snare-honeynet/db:0.1.0"
+)
+SNARE__HONEYNET_IMAGE_DC: str = (
+    os.environ.get("SNARE__HONEYNET_IMAGE_DC") or "snare-honeynet/dc:0.1.0"
+)
+SNARE__HONEYNET_IMAGE_IMDS: str = (
+    os.environ.get("SNARE__HONEYNET_IMAGE_IMDS") or "snare-honeynet/imds:0.1.0"
+)
+SNARE__HONEYNET_IMAGE_PROBE: str = (
+    os.environ.get("SNARE__HONEYNET_IMAGE_PROBE") or "snare-honeynet/probe:0.1.0"
+)
+SNARE__HONEYNET_MEMORY_MB: int = env_int("SNARE__HONEYNET_MEMORY_MB", 512)
+"""Memory limit per cell container."""
+SNARE__HONEYNET_CPUS: float = float(os.environ.get("SNARE__HONEYNET_CPUS") or 0.5)
+SNARE__HONEYNET_PIDS_LIMIT: int = env_int("SNARE__HONEYNET_PIDS_LIMIT", 256)
+SNARE__HONEYNET_DOMAIN: str = os.environ.get("SNARE__HONEYNET_DOMAIN") or "blotx.internal"
+"""Fictional internal domain of the cell (AD realm, hostnames, e-mail addresses)."""
+SNARE__HONEYNET_CANARY_DNS_ZONE: str = os.environ.get("SNARE__HONEYNET_CANARY_DNS_ZONE") or ""
+"""Zone of DNS-style canaries planted in cell data (`<canary_id>.<zone>`); empty plants none."""
+
+
 # --- Secrets (required; read lazily) -----------------------------------------
 @cache
 def jwt_secret() -> str:

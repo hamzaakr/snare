@@ -1,0 +1,30 @@
+# Builds the honeynet images on the dedicated honeynet host:
+#   docker compose -f deployments/honeynet/images.compose.yml build
+# Base images are pinned by digest in each Dockerfile. Tags match the SNARE__HONEYNET_IMAGE_*
+# defaults; push them to your registry and pin those by digest too if you build elsewhere.
+services:
+  web:
+    image: snare-honeynet/web:0.1.0
+    build: ./images/web
+  host:
+    image: snare-honeynet/host:0.1.0
+    build: ./images/host
+  db:
+    image: snare-honeynet/db:0.1.0
+    build: ./images/db
+  dc:
+    image: snare-honeynet/dc:0.1.0
+    build: ./images/dc
+  imds:
+    image: snare-honeynet/imds:0.1.0
+    build: ./images/imds
+  probe:
+    image: snare-honeynet/probe:0.1.0
+    build:
+      context: ../../sensors
+      target: hnprobe
+  hostfwd:
+    image: snare-honeynet/hostfwd:0.1.0
+    build:
+      context: ../../sensors
+      target: hostfwd

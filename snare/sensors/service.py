@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Sensor service (control-plane side)."""
 
 import uuid
@@ -36,8 +38,12 @@ def install_command(kind: SensorKind, token: str) -> str:
     return (
         f"docker run -d --name snare-{kind.value} --restart unless-stopped "
         f"-e SNARE_API_URL={config.SNARE__API_URL} -e SNARE_SENSOR_TOKEN={token} "
-        f"snare/{kind.value}:latest"
+        f"snare/{_IMAGES.get(kind, kind.value)}:latest"
     )
+
+
+_IMAGES = {SensorKind.HONEYNET: "hostfwd"}
+"""Sensor image per kind when it differs from the kind name."""
 
 
 class SensorService(BaseWorkspaceService):

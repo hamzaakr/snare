@@ -24,6 +24,7 @@ from snare.dns.router import router as dns_settings_router
 from snare.events.router import router as events_router
 from snare.feeds.router import router as feeds_router
 from snare.graph.router import router as graph_router
+from snare.honeynet.router import router as honeynet_router
 from snare.incidents.router import router as incidents_router
 from snare.ingest.router import router as ingest_router
 from snare.integrations.router import router as integrations_router
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
         operations_router,
         incidents_router,
         threat_map_router,
+        honeynet_router,
         graph_router,
         alerts_router,
         rules_router,

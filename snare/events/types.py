@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Event domain types."""
 
 from snare.ingest.schemas import (
@@ -6,6 +8,7 @@ from snare.ingest.schemas import (
     DbDetails,
     Disclosure,
     DnsDetails,
+    HostDetails,
     HttpDetails,
     LureHit,
     McpDetails,
@@ -35,3 +38,7 @@ class EventRequest(Schema):
     """Sensor-computed client fingerprint (ja4/ja4h). Not the engine `events.fingerprint`."""
     exempt: bool = False
     """The client matched the lure exemptions (plain content served)."""
+    host: HostDetails | None = None
+    """Host telemetry of a honeynet cell (protocol `host`)."""
+    cell_id: str | None = None
+    """Honeynet cell that served or observed the event."""

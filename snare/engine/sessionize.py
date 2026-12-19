@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Sessionization: actor key, credential lineage, and session assignment.
 
 actor_key = sha256(workspace, src_ip, client class). The client class folds
@@ -21,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from snare import config
 from snare.db.enums import SessionStatus
-from snare.db.models import Event, Session, new_uuid7
+from snare.db.models import Event, HoneynetCell, Session, new_uuid7
 from snare.engine.context import credential_digest, dns_apex, is_dns_query, sort_events
 from snare.engine.enrich import fingerprint_of
 from snare.engine.types import EventFingerprint, UserAgentFamily
@@ -40,6 +42,26 @@ def actor_key(
     tail = f"dns|{apex}" if apex is not None else client_class(fp)
     raw = f"{workspace_id}|{src_ip}|{tail}"
     return hashlib.sha256(raw.encode()).hexdigest()[:40]
+
+
+async def cell_actor_key(db: AsyncSession, event: Event) -> str | None:
+    """Actor of the honeynet cell that served or observed the event (`request.cell_id`).
+
+    Cell events (forwarded HTTP/SSH, host telemetry) carry no reliable client class, so they
+    join the session of the attacker the cell was allocated for instead of the address key.
+    """
+    raw = (event.request or {}).get("cell_id")
+    if not raw:
+        return None
+    try:
+        cell_id = uuid.UUID(str(raw))
+    except ValueError:
+        return None
+    return await db.scalar(
+        select(HoneynetCell.actor_key).where(
+            HoneynetCell.id == cell_id, HoneynetCell.workspace_id == event.workspace_id
+        )
+    )
 
 
 def lineage_key(event: Event) -> str | None:
