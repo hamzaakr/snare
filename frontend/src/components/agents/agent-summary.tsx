@@ -206,23 +206,14 @@ export function ProviderAvatar({ provider }: { provider: string | null }) {
   );
 }
 
-/** Token estimate with a thin bar relative to the biggest value on screen. */
-export function TokenBar({ value, max }: { value: number; max: number }) {
+/** Token estimate as a short number ("4.1M"); 0 shown muted. */
+export function TokenCount({ value }: { value: number }) {
   if (value <= 0) {
     return <span className="font-mono text-xs text-muted-foreground">0</span>;
   }
-  const pct = Math.max(4, (value / Math.max(1, max)) * 100);
   return (
-    <div className="w-28 space-y-1">
-      <span className="font-mono text-xs tabular-nums">
-        {compactNumber(value)}
-      </span>
-      <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full"
-          style={{ width: `${pct}%`, background: LAYER_COLOR.L4 }}
-        />
-      </div>
-    </div>
+    <span className="font-mono text-xs tabular-nums">
+      {compactNumber(value)}
+    </span>
   );
 }

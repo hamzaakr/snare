@@ -9,7 +9,7 @@ import {
   isActive,
   LayerFunnel,
   ProviderAvatar,
-  TokenBar,
+  TokenCount,
 } from "@/components/agents/agent-summary";
 import { LAYERS, LayerPills } from "@/components/agents/layer-pills";
 import {
@@ -61,10 +61,6 @@ export default function AgentsPage() {
       ].some((v) => v?.toLowerCase().includes(q)),
     );
   }, [agents.items, query]);
-  const maxTokens = useMemo(
-    () => Math.max(0, ...agents.items.map((a) => a.tokens_burned_est)),
-    [agents.items],
-  );
 
   return (
     <PageBody wide>
@@ -208,10 +204,7 @@ export default function AgentsPage() {
               header: "Tokens burned (est.)",
               id: "tokens",
               cell: ({ row }) => (
-                <TokenBar
-                  value={row.original.tokens_burned_est}
-                  max={maxTokens}
-                />
+                <TokenCount value={row.original.tokens_burned_est} />
               ),
             },
             {
