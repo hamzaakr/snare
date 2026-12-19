@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Hamza A.
 
-import { CheckIcon, EyeIcon, XIcon } from "lucide-react";
+import { BellOffIcon, CheckIcon, EyeIcon, XIcon } from "lucide-react";
 import type { AlertStatus, Severity } from "@/client/types.gen";
 import { Badge } from "@/components/ui/badge";
 import { titleCase } from "@/lib/format";
@@ -44,6 +44,16 @@ export function AlertStatusBadge({ value }: { value: AlertStatus }) {
     return (
       <Badge className="gap-1 border-sky-500/40 bg-sky-500/10 text-sky-300">
         <EyeIcon className="size-3" /> Acknowledged
+      </Badge>
+    );
+  }
+  if (value === "suppressed") {
+    return (
+      <Badge
+        variant="outline"
+        className="gap-1 border-dashed text-muted-foreground"
+      >
+        <BellOffIcon className="size-3" /> Suppressed
       </Badge>
     );
   }

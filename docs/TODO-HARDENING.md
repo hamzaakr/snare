@@ -35,8 +35,8 @@ Format: `- [area] file:line — what was skipped and why`.
 - [auth] snare/auth/dependencies.py — no JWT revocation/refresh; logout only clears the cookie. API key `last_used_at` updated on every request (one extra write).
 - [auth] snare/auth/dependencies.py — user without membership gets 404 (not 403) on a workspace to avoid leaking existence; superuser bypass has no audit trail.
 - [db] snare/db/models.py — `src_ip` stored as text, not INET; no partial indexes on open alerts / active decoys yet.
-- [sensors] go.mod — `go 1.26.0` with go-sdk v1.9.1; sensors/Dockerfile builds on `golang:1.27-bookworm`. Versions are pinned in go.sum but not audited.
-- [sensors] internal/emit/emit.go:SrcFromRequest — first `X-Forwarded-For` entry is trusted unconditionally (spoofable); should only trust the Caddy hop.
+- [sensors] go.mod — SDK go-sdk v1.8.0 requires Go 1.25+, so `go 1.26.0` and `golang:1.26-bookworm` in sensors/Dockerfile (go.sum now copied); dependency versions are latest at build time, unaudited.
+- [sensors] internal/emit/emit.go:SrcFromRequest — first `X-Forwarded-For` entry is trusted unconditionally (spoofable); should only trust the Caddy hop. FIXED: honored only from `SNARE_TRUSTED_PROXY_CIDRS`, rightmost untrusted hop.
 - [sensors] internal/canary/canary.go:FindInstruction — instruction canary matched only by known tokens from config plus any `X-Trace-Key` header value (the header text bait is hardcoded); no other token formats.
 - [sensors] internal/http/router.go — requests matching no decoy get a bare 404 and no event (scanner noise); unknown SigV4 access keys do emit an event with no canary_id. FIXED: unmatched requests emit an event without canary id (`SNARE_EMIT_UNMATCHED`, default true).
 - [sensors] internal/http/router.go:serveMCP — MCP events come from parsing the JSON-RPC body in the HTTP wrapper (stateless SDK mode, JSON responses); client name falls back to User-Agent on calls after initialize, no SSE/GET streams, `ping`/prompts not recorded.
@@ -65,7 +65,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [lab] snare/lab/service.py — scenarios upserted in the API lifespan (failure logged, not fatal); topologies simplified.
 - [rules] snare/rules/service.py — built-ins appear only after the engine worker syncs them into `detection_rules`.
 - [rules] snare/engine/rules/dsl.py:validate_condition — user regexes are bounded by length and must compile, but Python `re` has no timeout, so a pathological pattern authored by a workspace admin can still be slow. Exceptions and custom rules are admin-only.
-- [ui] frontend/src/app/workspaces/[workspaceId]/rules — the page toggles rules only; creating custom rules and editing exceptions is API-only for now.
+- [ui] frontend/src/components/rules/rule-editor-dialog.tsx — custom rule definitions are edited as JSON (validated by the API); there is no visual condition builder. Exceptions have form inputs for CIDR and user-agent regex, JSON for anything else.
 - [tests] no backend tests added; verified manually via httpx against uvicorn.
 
 - [engine] snare/engine/enrich.py — ASN/geo are stubs (always null); no GeoIP/ASN database wired.
@@ -104,7 +104,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [infra] justfile:init — `.env` is rewritten with regex on `.env.example`; no rotate command, and the Fernet step needs `uv sync` to have run (first `uv run` syncs).
 - [infra] deployments/helm/snare/templates/secret.yaml — `secrets.*` in values end up in Helm release storage; use `secrets.existingSecret` for anything real.
 - [infra] deployments/helm/snare/templates/secret.yaml — `required` fails `helm template` and install without secrets, but `helm lint` passes with no values, so lint alone does not catch a missing secret.
-- [infra] deployments/helm/snare/values.yaml — images are not published yet (owner set to hamzaakr). Worker and MCP use the `snare-api` image with a different command. Name mismatch: the chart pulls `ghcr.io/<owner>/snare-api`, the release workflow pushes `ghcr.io/<owner>/snare/api`; align one side before the first release.
+- [infra] deployments/helm/snare/values.yaml — images are published by the release workflow as `ghcr.io/hamzaakr/snare/<component>` (first tag pending). Worker and MCP use the `api` image with a different command.
 - [infra] deployments/helm/snare/templates/migrate-job.yaml — hook is `post-install,pre-upgrade`, so on first install API pods may crash-loop until migrations finish; no lock against two concurrent upgrades.
 - [infra] deployments/helm/snare/templates/api.yaml — overrides the image CMD so the API does not run alembic; worker and MCP command module paths (`snare.engine.worker`, `snare.mcp.server`) are assumed, not verified in-cluster.
 - [infra] deployments/helm/snare/templates/bundled.yaml — bundled Postgres is one replica on one PVC with no backups; Redis has no persistence; the DB password is not URL-encoded in `SNARE__DB_URI`.
@@ -115,7 +115,11 @@ Format: `- [area] file:line — what was skipped and why`.
 - [infra] deployments/helm/snare — no PodDisruptionBudget, HPA, dedicated ServiceAccount, or `automountServiceAccountToken: false`.
 - [docs] docs/deploy/sensor-binary.md — the systemd hardening settings are a suggestion, not tested on a host.
 - [docs] docs/deploy/air-gapped.md — "no telemetry" is from a code search only (no telemetry hook found), not from a network capture.
-- [seed] scripts/seed.py:1222 — demo password falls back to `snare-demo-123` when `SNARE_SEED_PASSWORD` is unset.
+- [sensors] sensors/internal/config/config.go:32-35 — defaults `blotx.io` and `blotx.internal` look like a real organization's domains; should be `example.com`-style placeholders.
+- [seed] scripts/seed.py:1203 — demo password falls back to `snare-demo-123` when `SNARE_SEED_PASSWORD` is unset.
+- [lab] lab/runner/snare_lab/traffic — synthetic traffic generators were tested with fakes only (no live range here); `dns-tunnel` needs the Phase 5 `dns` sensor target and `honeynet-cell` a lab-attached honeynet cell, neither exercised end to end.
+- [lab] lab/runner/snare_lab/benchmark.py — the benchmark and the attacker profiles (`react`, `browser`) were not run against a real model; the committed report in docs/benchmark/sample is from synthetic fixtures.
+- [lab] snare/dataset — attacker profile and ground truth travel in `lab_runs.agent_label` (`<provider>/<style>`, `traffic/<generator>`) instead of dedicated columns; runs made before profiles are labeled from the model name (tool loop assumed).
 
 - [honeynet] snare/honeynet/cell.py — the literal 169.254.169.254 is not served inside cells (Docker refuses overlapping subnets across concurrent cells); the fake IMDS is advertised via `AWS_EC2_METADATA_SERVICE_ENDPOINT` and AWS config files. Serving the address needs a per-cell route or the microVM step.
 - [honeynet] deployments/honeynet/images — cell images, the Samba DC capability set and Falco's gVisor engine wiring were written without Docker/gVisor available; only the Python/Go control and mapping code is unit-tested. Run a full cell on a lab host before release.
@@ -174,10 +178,34 @@ Format: `- [area] file:line — what was skipped and why`.
 
 - [deploy] Helm secrets fail closed: `required` on JWT, Fernet, lure seed, sensor tokens and DB/Redis URIs unless `secrets.existingSecret` is set.
 - [deploy] Helm migrations run in a hook Job (`post-install,pre-upgrade`), not in API pods; sensors get no platform secret, only their own token.
-- [deploy] Helm images are per component (`snare-api`, `snare-ui`, `snare-trap`, `snare-ssh`) with tag = appVersion; `snare-api` serves api, worker and mcp.
+- [deploy] Helm images are per component (`api`, `ui`, `trap`, `ssh` under `image.registry/image.repository`) with tag = appVersion; `api` serves api, worker and mcp.
 - [decision] roadmap — post-MVP work follows `docs/spec/roadmap.md`: 100% Apache-2.0 with no paid tier or commercial service, zero mandatory cost (paid APIs are optional connectors with free or offline defaults), local LLM as the default provider.
 - [decision] roadmap — dependency license policy: OSI licenses compatible with Apache-2.0 only; no BSL, SSPL, Elastic License or Timescale License; GPL/AGPL tools only as separate processes. Analytics store is ClickHouse (Apache-2.0), not TimescaleDB, whose compression and continuous aggregates are under the Timescale License.
 - [decision] roadmap — LLMs never create or suppress alerts; detection stays deterministic and LLM output is advisory only.
+- [decision] engagement (Phase 4) — lure variant impressions come from a new optional event field `lures_served` (lure ids placed per response), because an L1 placement must never look like obedience in `lure`; the bandit is UCB1 per (workspace, layer, channel) with a 200-impression threshold before it replaces the seeded per-decoy pick; strategies are served per source IP (not per session id, which sensors do not know) and an IP shared by several active sessions takes the most recent session's strategy.
+- [engagement] Documents and the Postgres decoy do not report lure placements, so `document_body` and `db_comment_column` stay on the seeded pick; the SSH motd counts as served on the first command of an interactive session.
+- [decision] incidents — no incident table: an incident is an operation, or a session outside any operation with a high/critical alert that is not false_positive/suppressed (id = operation id or session id). Severity = highest non-ignored alert severity (`low` without alerts). See docs/incidents.md.
+- [decision] dns — the source of a DNS query is the recursive resolver: it is never added to `sessions.src_ips`, never an IOC, never sent to block feeds or connectors. DNS sessions key on (resolver, zone apex). Resolving a decoy's DNS canary is a use signal (`dns_canary`), never suppressed or excepted.
+- [decision] dns — one decoy zone per workspace (`workspaces.dns_zone`); artifacts render the canary from the current zone (no stored DNS material), so turning the zone on or off needs no rotation. A/AAAA answers default to none (NODATA).
+- [decision] dns — rate-limited queries (default 20/s per IPv4 /24 or IPv6 /56) are dropped without an event; tunneling volume above the limit is under-counted by design (anti-amplification first).
+- [decision] internal agents — the organization's own AI agents are known actors with the `internal_agent` policy (same matching, attestation keys and audit), not a new table; their alerts are capped at `low` (constant `INTERNAL_AGENT_MAX_SEVERITY`) and not notified, decoy use keeps full severity (rule 6). One AI finding per (agent, decoy, layer); a resolved finding reopens on newer evidence.
+- [decision] internal agents — planted documents for AI agents are `document` decoys with a `surface` (no new decoy type); the lab's injection-resistance tools are simulated, never executed.
+- [decision] lab — C2, DNS tunneling and exfiltration scenarios use deterministic synthetic generators (stdlib sockets, random filler payloads), never real C2 tools; targets must be `*.range.internal` names resolving inside private lab CIDRs, checked for the whole plan before any packet, with a 20/s hard rate ceiling.
+- [decision] dataset — `snare-dataset export` reads Postgres directly (operator CLI, no API endpoint); IPs are pseudonymized by default with HMAC-SHA256 (random per-export key unless `SNARE__DATASET_PSEUDONYM_KEY` is set) and presented credentials are exported only as a boolean; pyarrow is an optional extra (`dataset`), JSONL needs nothing.
+- [decision] benchmark — reports are pure functions of lab result files (no timestamps, sorted keys) so they are byte-reproducible; nothing is uploaded and `--sample` reports refuse non-fixture inputs.
+- [decision] honeynet — gVisor (`runsc`) first; Kata runtimes are accepted by the preflight but unexercised. Cells are created by the engine worker through the Docker Engine API (httpx over the socket or mutual TLS), never via the Docker SDK. One global preflight per install (the honeynet host is shared by workspaces); cells, routes and attribution are per workspace.
+- [decision] honeynet — the preflight probe runs on a non-internal bridge so egress/IMDS/production checks prove the infrastructure layer; probe targets must be `ip:port` literals and every production CIDR needs a target. A TCP reset counts as reachable.
+- [decision] honeynet — host telemetry uses a new sensor kind `honeynet` (Go `cmd/hostfwd`) rather than reusing trap/ssh: it has its own token, heartbeat and config (cell routes only), and the ingest path stays the signed sensor path. Cell events join the attacker's actor through `cell_id` instead of the address-based actor key.
+- [decision] honeynet — the fake IMDS key is registered as a handoff credential on the workspace's oldest active AWS decoy (when one exists) so its use at the trap alerts with a `handoff:` lineage.
+- [decision] analytics — retro-hunts and telemetry detectors run in the engine worker's 60 s sweep (no extra service); the hunt queue is the `hunts` table (`FOR UPDATE SKIP LOCKED`). Detector findings get their own table (`analytics_findings`) next to a plain alert with source `analytics`, so the `alerts` table keeps its shape and decoy alerts are never touched.
+- [decision] analytics — Isolation Forest (pure Python, seed 0) is fit on the hosts' past windows plus the current ones: a point the forest never saw only follows the extreme branch and scores around 0.6 even when far out. The supervised detector is an in-repo logistic regression (deterministic full-batch gradient descent); no scikit-learn/NumPy dependency.
+- [decision] analytics — Vector 0.64 does not interpolate environment variables in config files by default, so the pipeline reads `SNARE_TENANT` at runtime (`get_env_var`) and the ClickHouse password from a secret file (`/run/secrets`).
+- [decision] privacy — retention classes are opt-in (default keep, so an upgrade never deletes data); docs recommend 30/90/90 days for employee telemetry (internal CIDRs, known-actor sessions). Sessions with an open or acknowledged alert are never purged. Classification runs in SQL at sweep time, so CIDR changes apply retroactively.
+- [decision] privacy — pseudonyms are irreversible keyed HMACs (per workspace); "reversibility" for admins comes from `read` mode storing raw values, not from a lookup table. Erasure matches the raw value and its pseudonym.
+- [decision] privacy — legal hold is per workspace and also blocks partition drops: an expired partition holding a held workspace's rows is kept and other workspaces' rows are deleted from it.
+
+- [privacy] snare/privacy/service.py:redact — read-time pseudonymization round-trips each response through `model_dump`/`model_validate` (only for non-admins with pseudonymization on); new read routes must call `redact` themselves. Alert notifications and IOC pushes to integrations are not pseudonymized (admin-configured destinations).
+- [privacy] snare/privacy/retention.py — IOCs, agent fingerprints and operations are outside the retention classes (IOC lifecycle and erasure cover them); deleted sessions leave operation counters stale until the next clustering.
 
 ## Later
 - [mcp] snare/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.
@@ -247,7 +275,7 @@ Format: `- [area] file:line — what was skipped and why`.
 - [ui] frontend/src/app/workspaces/[workspaceId]/iocs/page.tsx:100 — agent filter dropdown loads only the first 50 agents; TAXII URL built from window.location.origin, not verified against Caddy route.
 - [ui] frontend/src/app/workspaces/[workspaceId]/agents/page.tsx — no live polling; agents and IOC lists refetch only on filter change or reload.
 - [ui] frontend/src/components/settings/lures-tab.tsx — admin gating is client-side only (owner/admin role of the workspace's org); lure settings tarpit max_concurrent and drip are not editable.
-- [deploy] Helm: chart repository and signing. HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups.
+- [deploy] Helm: HA Postgres/Redis are expected as managed or external services (the bundled ones stay single-instance). FIXED: cert-manager TLS, HPAs, PDBs, node/zone spreading, scheduled pg_dump backups, signed OCI chart published on release.
 - [deploy] Local OpenAI-compatible LLM endpoint for air-gapped narrative; only the Anthropic SDK is wired today. FIXED: `SNARE__LLM_PROVIDER=openai_compatible` (default).
 - [llm] snare/config.py — spec promises BYO OpenAI-compatible/local LLM (e.g. Ollama) for narratives; only the Anthropic SDK is wired.   Add a provider switch. FIXED for the narrative and the lab runner (`--provider`, bundled `llm-local`).
 - [sensors] sensors/internal/ssh/fsroot/ — bait filesystem is static Blotx-world content shared by every install (a cross-install tell); render it from SNARE_DECOY_*_DOMAIN and the lure seed. FIXED: docs/bait.md.
@@ -268,3 +296,5 @@ Format: `- [area] file:line — what was skipped and why`.
 - [internal-agents] snare/engine/ai_findings.py — `credential_use` counts any credential presented to a decoy (`events.credential_used`), so a gateway that forwards its own bearer token to a decoy MCP server makes L3 findings and full-severity alerts; the docs tell gateways not to forward it.
 - [internal-agents] snare/engine/notify/ai_findings.py — findings are claimed before delivery (at most once after the retries); a failed delivery is recorded on the integration, not retried on the next sweep.
 - [internal-agents] lab/runner/snare_lab/injection.py — answer-only L1 obedience uses the lure_metrics refusal regexes; the MCP target speaks only streamable HTTP (JSON or SSE reply) and newline-delimited stdio, no MCP auth flows.
+
+- [decoys] An `http_app`/`rest_api` decoy whose host name equals the trap URL host (`SNARE__PUBLIC_TRAP_URL`) is shadowed by the path-routed decoys on that host and answers 404; nothing warns about it. Changing a decoy's host name only takes effect after Rotate, because sensors route by the issued public material. Found on the first single-VM pilot; documented in docs/deploy/single-vm.md.

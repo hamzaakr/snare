@@ -520,9 +520,9 @@ async def analyze_and_store(
         token_calibration=await _token_calibration(db, caches, ws),
     )
     _apply_analysis(session, analysis)
+    evidence = ai_evidence(analysis.features, analysis.scoring.classification)
     session.ja4h = dominant_ja4h(events) or None
     session.user_agent = dominant_user_agent(events)
-    evidence = ai_evidence(analysis.features, analysis.scoring.classification)
     if new_event is not None:
         # Refresh the agent profile on disclosure, and on every lure or tarpit hit of a
         # session already attributed, so tokens burned show up live, not at close.

@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- "AI agents only" alert scope (Known actors > workspace policies, `alert_scope: ai_only`): only sessions with definitive AI-agent evidence (obeyed lures, self-disclosure, honeytoken handoff, `ai_agent` classification, known agent MCP client) raise alerts and IOCs; scanners and AI crawlers stay silent. Optional `noise_retention_hours` deletes closed sessions that never alerted. See `docs/precision.md`.
+- Single-VM production deployment (`deployments/single-vm/`, `docs/deploy/single-vm.md`): HTTPS console with Let's Encrypt, decoys exposed on the public address, DNS records (Cloudflare notes) and daily backups.
 - Integration guide (`docs/integrations.md`), documentation index (`docs/README.md`), `CITATION.cff`, and a README that covers deploying and integrating Snare in your own environment.
 - Every first-party source file carries an SPDX license identifier and copyright line; CI checks it (`scripts/license_headers.py --check`).
 - Per-workspace privacy settings for GDPR (Settings > Privacy): internal networks,
@@ -141,7 +143,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `SNARE_JA4H_ENABLED` on the trap sensor (default `true`) to turn the JA4H
   fingerprint off. `NOTICE` now names the copyright holder and records the
   third-party method and data notices (JA4 BSD-3, JA4H FoxIO License 1.1,
-  DB-IP CC BY 4.0). New `TRADEMARKS.md`.
+  DB-IP CC BY 4.0).
 - New L4 token-burn surfaces in the trap (Phase 4):
   - opaque cursors on `/api/v2/records`;
   - simulated `429` + `Retry-After` on deep tarpit pages (`SNARE_TARPIT_THROTTLE`);
@@ -320,6 +322,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The UI image now generates the typed API client itself, so `docker compose build` works on a fresh clone.
 - Concurrent ingest batches for the same decoys could deadlock and fail with HTTP 500.
 
 ### Security

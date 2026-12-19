@@ -1,13 +1,14 @@
 # Default values for the Snare chart.
-# image.owner is the GitHub owner that publishes the images (hamzaakr). Override it for forks.
+# Images default to the signed release images (ghcr.io/hamzaakr/snare/<component>).
 
 nameOverride: ""
 fullnameOverride: ""
 
 image:
   registry: ghcr.io
-  # GitHub org/user that publishes ghcr.io/<owner>/snare-*. Override for forks.
-  owner: hamzaakr
+  # Path under the registry: images are <registry>/<repository>/<component>:<tag>, as
+  # published by .github/workflows/release.yml. Override for forks or a mirror.
+  repository: hamzaakr/snare
   # Empty means Chart.appVersion.
   tag: ""
   pullPolicy: IfNotPresent
@@ -33,7 +34,11 @@ config:
   sensorOfflineAfterSeconds: 120
   sensorPollIntervalSeconds: 30
   llmEnabled: false
-  llmModel: claude-sonnet-5-5
+  # openai_compatible (local Ollama/vLLM/llama.cpp, default) or anthropic (own key in the Secret).
+  llmProvider: openai_compatible
+  llmBaseUrl: http://ollama:11434/v1
+  # Required for openai_compatible; empty with anthropic means claude-sonnet-5-5.
+  llmModel: ""
   llmFastModel: claude-haiku-5-5
   tarpitEnabled: true
   decoyDomain: example.com
@@ -42,6 +47,22 @@ config:
   lureExemptUserAgents: ""
   # Deepest L3 breadcrumb credential handed out (docs/deception-chains.md); 0 turns chains off.
   handoffChainMaxDepth: 4
+  # Sizing (docs/deploy/profiles.md). Each API process and worker opens up to
+  # dbPoolSize + dbMaxOverflow Postgres connections; keep that above 2 x engineConcurrency.
+  dbPoolSize: 10
+  dbMaxOverflow: 10
+  # Uvicorn processes per API pod.
+  webConcurrency: 1
+  # Source addresses one worker processes in parallel.
+  engineConcurrency: 8
+  # Retention (docs/privacy.md). Raw events older than this are dropped one monthly
+  # partition at a time (0 keeps them); per-workspace retention classes run in the
+  # hourly sweep unless retentionSweepEnabled is false.
+  eventRetentionDays: 0
+  retentionSweepEnabled: true
+  # Extra non-secret SNARE__* settings rendered into the ConfigMap as-is, e.g. the
+  # analytics plane address of a profile (SNARE__CLICKHOUSE_URL).
+  extraEnv: {}
   # Single sign-on (docs/deploy/sso.md). OIDC and SAML can run side by side.
   sso:
     allowedDomains: ""
@@ -159,7 +180,7 @@ redis:
 # Control plane API (FastAPI + uvicorn). Runs alembic in the migration Job, not here.
 api:
   enabled: true
-  imageName: snare-api
+  imageName: api
   replicas: 1
   port: 8000
   service:
@@ -172,7 +193,7 @@ api:
 # Engine worker. Same image as the API, different command. No Service.
 worker:
   enabled: true
-  imageName: snare-api
+  imageName: api
   replicas: 1
   resources:
     requests: {cpu: 100m, memory: 256Mi}
@@ -185,7 +206,7 @@ worker:
 # Snare MCP server for SOC agents. Same image as the API.
 mcp:
   enabled: true
-  imageName: snare-api
+  imageName: api
   replicas: 1
   port: 8001
   service:
@@ -197,7 +218,7 @@ mcp:
 
 ui:
   enabled: true
-  imageName: snare-ui
+  imageName: ui
   replicas: 1
   port: 3000
   service:
@@ -210,7 +231,7 @@ ui:
 # HTTP trap sensor (distroless, static Go binary). Exposed to attackers on purpose.
 trap:
   enabled: true
-  imageName: snare-trap
+  imageName: trap
   replicas: 1
   httpPort: 8081
   dbPort: 5433
@@ -242,7 +263,7 @@ trap:
 # SSH honeypot sensor (distroless, static Go binary). Exposed to attackers on purpose.
 ssh:
   enabled: true
-  imageName: snare-ssh
+  imageName: ssh
   replicas: 1
   port: 2222
   service:

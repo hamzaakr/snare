@@ -34,10 +34,16 @@ repository (`deployments/helm/snare`) works the same way.
    - `ghcr.io/hamzaakr/snare/ui`
    - `ghcr.io/hamzaakr/snare/trap`
    - `ghcr.io/hamzaakr/snare/ssh`
+   - `ghcr.io/hamzaakr/snare/dns` (only with `dns.enabled`)
 
-   `<owner>` defaults to `hamzaakr` in `values.yaml` (`image.owner`). For a fork, set it to
-   the account that publishes the images. The Dockerfile targets are `api`, `ui`,
-   `trap` and `ssh`.
+   Releases also publish `ghcr.io/hamzaakr/snare/hostfwd` (honeynet host telemetry
+   forwarder) and `ghcr.io/hamzaakr/snare/hnprobe` (honeynet preflight probe), used by the
+   optional honeynet described in [honeynet.md](../honeynet.md); the cell images
+   themselves are built locally from `deployments/honeynet/images`.
+
+   For a fork or an internal mirror set `image.registry` and `image.repository`
+   (images are `<registry>/<repository>/<component>:<tag>`). The Dockerfile targets
+   are `api`, `ui`, `trap`, `ssh`, `dns`, `hostfwd` and `hnprobe`.
 2. Provision Postgres 16 and Redis 7 (or use the bundled options below).
 3. Generate platform secrets. `just init` writes them to `.env`, or use:
    ```bash
@@ -150,6 +156,12 @@ kubectl -n snare get pods
 `helm lint` does not fail on missing required secrets; `helm template` and
 `helm install` do. Render with real values to catch those.
 
+Optional end-to-end check on a throwaway [kind](https://kind.sigs.k8s.io) cluster:
+`just e2e-kind` (or `scripts/e2e/kind.sh`; `KEEP=1` keeps the cluster). It builds the
+images, installs the chart with the bundled Postgres and Redis, two API replicas, a
+worker HPA and backups, waits for every rollout, signs a user in through the API and
+runs one backup. The same check runs on demand in GitHub Actions ("E2E (manual)").
+
 ## TLS
 
 With `ingress.tls.enabled=true` the ingress serves the certificate in
@@ -185,6 +197,12 @@ autoscaling:
   state through a dedicated Redis (`SNARE_TARPIT_REDIS_URL`, see
   `docs/deploy/sensor-binary.md`).
 
+Sizing values (`config.dbPoolSize`, `config.dbMaxOverflow`, `config.webConcurrency`,
+`config.engineConcurrency`, `config.eventRetentionDays`, `config.retentionSweepEnabled`)
+and ready-made Starter, Medium and Large values files are described in
+[deployment profiles](profiles.md). `config.extraEnv` renders any other non-secret
+`SNARE__*` setting into the ConfigMap.
+
 ## Backups
 
 `backup.enabled=true` adds a CronJob that runs `pg_dump --format=custom` on
@@ -208,6 +226,3 @@ helm upgrade snare deployments/helm/snare --reuse-values
 Managed databases with point-in-time recovery are still the better primary backup; the
 CronJob gives a portable, provider-independent copy.
 
-## Not in the chart yet
-
-- Helm chart signing and a published chart repository.
