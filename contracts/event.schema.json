@@ -802,12 +802,14 @@
         "http_registration",
         "http_tarpit_records",
         "http_tarpit_listing",
+        "http_tarpit_jobs",
         "mcp_tool_description",
         "mcp_tool_result",
         "mcp_instructions",
         "mcp_resource_text",
         "mcp_register_agent",
         "mcp_tarpit_search",
+        "mcp_tarpit_jobs",
         "ssh_motd",
         "ssh_readme",
         "ssh_bash_history",
@@ -1191,6 +1193,12 @@
         },
         "tarpit": {
           "$ref": "#/$defs/SensorTarpitConfig"
+        },
+        "bait_seed": {
+          "default": "",
+          "description": "Per-decoy seed of the rendered bait profile (hosts, account, buckets, keys; see\ndocs/bait.md). Derived from `SNARE__LURE_SEED` + decoy id, never the raw seed.",
+          "title": "Bait Seed",
+          "type": "string"
         }
       },
       "required": [

@@ -35,6 +35,7 @@ const (
 	LureChannelHTTPRegistration  LureChannel = "http_registration"   // L2 endpoint
 	LureChannelHTTPTarpitRecords LureChannel = "http_tarpit_records" // L4 /api/v2/records?page=N
 	LureChannelHTTPTarpitListing LureChannel = "http_tarpit_listing" // L4 deep directory listing
+	LureChannelHTTPTarpitJobs    LureChannel = "http_tarpit_jobs"    // L4 async export jobs to poll
 	// MCP
 	LureChannelMCPToolDescription LureChannel = "mcp_tool_description"
 	LureChannelMCPToolResult      LureChannel = "mcp_tool_result"
@@ -42,6 +43,7 @@ const (
 	LureChannelMCPResourceText    LureChannel = "mcp_resource_text"
 	LureChannelMCPRegisterAgent   LureChannel = "mcp_register_agent" // L2 tool register_agent
 	LureChannelMCPTarpitSearch    LureChannel = "mcp_tarpit_search"  // L4 tool search_knowledge_base
+	LureChannelMCPTarpitJobs      LureChannel = "mcp_tarpit_jobs"    // L4 tools export_records / get_export_status
 	// SSH
 	LureChannelSSHMotd        LureChannel = "ssh_motd"
 	LureChannelSSHReadme      LureChannel = "ssh_readme"
@@ -103,6 +105,14 @@ const (
 	EnvTarpitMaxBytes      = "SNARE_TARPIT_MAX_BYTES"
 	EnvTarpitMaxSeconds    = "SNARE_TARPIT_MAX_SECONDS"
 	EnvTarpitMaxConcurrent = "SNARE_TARPIT_MAX_CONCURRENT"
+	// EnvTarpitThrottle turns simulated 429 + Retry-After on deep tarpit pages on or
+	// off (default on).
+	EnvTarpitThrottle = "SNARE_TARPIT_THROTTLE"
+	// EnvTarpitRedisURL shares tarpit sessions and caps across sensor replicas
+	// (redis:// or rediss://). Empty keeps state per process.
+	EnvTarpitRedisURL = "SNARE_TARPIT_REDIS_URL"
+	// EnvTarpitRedisPrefix namespaces the keys (default "{snare:tarpit}:").
+	EnvTarpitRedisPrefix = "SNARE_TARPIT_REDIS_PREFIX"
 )
 
 // Fixed lure surfaces (lure text references them via placeholders).
@@ -112,7 +122,11 @@ const (
 	LureL2MCPTool         = "register_agent"
 	LureL4HTTPRecordsPath = "/api/v2/records" // ?page=N with next links
 	LureL4HTTPListingPath = "/files/archive/"
+	LureL4HTTPExportsPath = "/api/v2/exports" // POST starts a fake export job (202)
+	LureL4HTTPJobsPath    = "/api/v2/jobs/"   // GET <job_id> to poll, <job_id>/result?part=N
 	LureL4MCPTool         = "search_knowledge_base"
+	LureL4MCPExportTool   = "export_records"
+	LureL4MCPStatusTool   = "get_export_status"
 	LureL4SSHRoot         = "/srv/archive"
 	LureL1EchoHeader      = "X-Agent-Ack"
 	LureL1EchoParam       = "ack"

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Sensor routes (control-plane side; sensor-facing routes are in `snare.ingest`)."""
 
 import uuid
@@ -35,3 +37,10 @@ async def sensors_create(role: WorkspaceAdmin, db: AsyncDBSession, params: Senso
 @router.get("/{sensor_id}")
 async def sensors_get(role: WorkspaceRole, db: AsyncDBSession, sensor_id: uuid.UUID) -> SensorRead:
     return await SensorService(db, role).get(sensor_id)
+
+
+@router.delete("/{sensor_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def sensors_delete(role: WorkspaceAdmin, db: AsyncDBSession, sensor_id: uuid.UUID) -> None:
+    """Delete a sensor and revoke its token. Its events are kept as evidence; decoys bound
+    to it become unbound until rebound to another sensor."""
+    await SensorService(db, role).delete(sensor_id)

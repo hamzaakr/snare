@@ -36,12 +36,26 @@ All sensor settings are environment variables (read in
 | `SNARE_LISTEN` | yes | yes | `0.0.0.0:8081` (trap) / `0.0.0.0:2222` (ssh) | HTTP listener (trap) or SSH listener |
 | `SNARE_DB_LISTEN` | yes | no | `0.0.0.0:5433` | Postgres-wire decoy listener |
 | `SNARE_SSH_HOST_KEY` | no | yes | unset | PEM host key path. Unset means a new key on each start. Set it so the fingerprint stays stable. |
-| `SNARE_DECOY_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Public domain used in generated bait. Set it to an `example.com`-style name. |
-| `SNARE_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain used in bait URLs. Set it explicitly. |
+| `SNARE_DECOY_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Public domain used in generated bait (customer emails, org name). Set it to an `example.com`-style name. See [bait.md](../bait.md). |
+| `SNARE_DECOY_INTERNAL_DOMAIN` | yes | yes | a non-example default in code (see TODO) | Internal domain of bait hosts and URLs. Set it explicitly. See [bait.md](../bait.md). |
 | `SNARE_TARPIT_ENABLED` | yes | yes | `true` | Global kill switch for tarpits |
 | `SNARE_TARPIT_MAX_BYTES`, `SNARE_TARPIT_MAX_SECONDS`, `SNARE_TARPIT_MAX_CONCURRENT` | yes | yes | see code | Per-session tarpit caps (`deception.go`) |
+| `SNARE_TARPIT_THROTTLE` | yes | yes | `true` | Simulated `429` + `Retry-After` on deep tarpit pages and export job polls (one 20 s window in four). `false` turns it off |
+| `SNARE_TARPIT_REDIS_URL` | yes | yes | empty | `redis://` or `rediss://` URL. Set it when several replicas serve the same decoys so tarpit quotas and the concurrent-session cap are shared. Empty keeps them per process. If Redis is unreachable, tarpits are refused (fail closed) and decoys answer normally |
+| `SNARE_TARPIT_REDIS_PREFIX` | yes | yes | `{snare:tarpit}:` | Key prefix. Replicas with the same Redis and prefix share one set of caps |
 | `SNARE_TRUSTED_PROXY_CIDRS` | yes | no | empty | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is honored. Empty means the TCP peer is the source and the header is ignored, so clients cannot forge their address |
 | `SNARE_EMIT_UNMATCHED` | yes | no | `true` | Record HTTP requests that match no decoy (scanners, recon) as events without a canary id. `false` silences them on very noisy sensors |
+| `SNARE_JA4H_ENABLED` | yes | no | `true` | JA4H HTTP fingerprint on events. JA4H is part of FoxIO's JA4+ suite (FoxIO License 1.1, see `NOTICE`); `false` keeps only `header_order` |
+| `SNARE_TLS_LISTEN` | yes | no | unset | Optional HTTPS listener (e.g. `0.0.0.0:8443`) for the same decoys. Only a sensor that terminates TLS sees the ClientHello, so only then do events carry `ja4` and `tls_sni`. Unset: no TLS listener |
+| `SNARE_TLS_CERT_FILE`, `SNARE_TLS_KEY_FILE` | yes | no | unset | PEM certificate and key for the HTTPS listener. Unset: a self-signed ECDSA certificate is generated at each start (clients that verify TLS refuse it; fine for internal decoys reached by IP or tools that skip verification) |
+| `SNARE_TLS_HOSTS` | yes | no | the decoy domains | Comma-separated names and addresses for the generated certificate |
+
+Sensors face attackers, so treat the tarpit Redis as reachable by them: use a
+dedicated Redis (never the control plane's, which holds the event streams), or
+at least an ACL user limited to the prefix, for example
+`ACL SETUSER sensor on >PASSWORD resetkeys ~{snare:tarpit}:* -@all +@read +@write +eval +evalsha +ping -@dangerous`
+(the scripts' own commands are checked against the same rules).
+Prefer `rediss://` across networks.
 
 The domain defaults in code are placeholders from the original build. Always
 set `SNARE_DECOY_DOMAIN` and `SNARE_DECOY_INTERNAL_DOMAIN` yourself. Log entry:

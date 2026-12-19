@@ -362,6 +362,7 @@ class Event(TimestampedBase):
     sensor_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("sensors.id", ondelete="SET NULL")
     )
+    """Null once the reporting sensor is deleted; the event is kept as evidence."""
     session_id: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
     )

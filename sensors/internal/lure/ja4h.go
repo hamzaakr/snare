@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 package lure
 
 import (
@@ -101,9 +104,29 @@ func HeaderOrder(headers []Header) string {
 	return s
 }
 
-// Fingerprint builds the event fingerprint for an HTTP request. ja4 and
-// tls_sni stay nil: the sensor does not terminate TLS.
-func Fingerprint(method, version string, headers []Header) *contract.ClientFingerprint {
-	j, o := JA4H(method, version, headers), HeaderOrder(headers)
-	return &contract.ClientFingerprint{JA4H: &j, HeaderOrder: &o}
+// JA4HEnabled turns the JA4H field on (SNARE_JA4H_ENABLED, default true). JA4H is part of
+// FoxIO's JA4+ suite (FoxIO License 1.1, see NOTICE); operators who monetize Snare-based
+// services can turn it off and keep header_order.
+var JA4HEnabled = true
+
+// Fingerprint builds the event fingerprint for an HTTP request. ja4 and tls_sni are set
+// only when this sensor terminated TLS (hello non-nil).
+func Fingerprint(method, version string, headers []Header, hello *TLSHello) *contract.ClientFingerprint {
+	o := HeaderOrder(headers)
+	fp := &contract.ClientFingerprint{HeaderOrder: &o}
+	if JA4HEnabled {
+		j := JA4H(method, version, headers)
+		fp.JA4H = &j
+	}
+	if hello != nil {
+		ja4 := JA4(*hello)
+		fp.JA4 = &ja4
+		if sni := strings.ToLower(hello.SNI); sni != "" {
+			if len(sni) > contract.FingerprintMax {
+				sni = sni[:contract.FingerprintMax]
+			}
+			fp.TLSSNI = &sni
+		}
+	}
+	return fp
 }

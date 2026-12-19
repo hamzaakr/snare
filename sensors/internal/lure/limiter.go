@@ -16,6 +16,9 @@ type Caps struct {
 	MaxBytes      int64
 	MaxSeconds    int
 	MaxConcurrent int
+	// Throttle enables simulated 429 responses with Retry-After on deep tarpit pages
+	// (SNARE_TARPIT_THROTTLE, default on).
+	Throttle bool
 }
 
 // CapsFromEnv reads the sensor-side ceilings. Env always wins over config:
@@ -24,10 +27,15 @@ func CapsFromEnv(getenv func(string) string) Caps {
 	c := Caps{
 		Enabled: true, MaxBytes: contract.TarpitDefaultMaxBytes,
 		MaxSeconds: contract.TarpitDefaultMaxSeconds, MaxConcurrent: contract.TarpitDefaultMaxConcurrent,
+		Throttle: true,
 	}
 	switch strings.ToLower(strings.TrimSpace(getenv(contract.EnvTarpitEnabled))) {
 	case "false", "0", "no", "off":
 		c.Enabled = false
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv(contract.EnvTarpitThrottle))) {
+	case "false", "0", "no", "off":
+		c.Throttle = false
 	}
 	if v, err := strconv.ParseInt(getenv(contract.EnvTarpitMaxBytes), 10, 64); err == nil && v > 0 {
 		c.MaxBytes = v
@@ -46,27 +54,35 @@ const (
 	sessionIdle  = 30 * time.Minute // idle time after which a session's quota resets
 )
 
-type sess struct {
-	start, last time.Time
-	bytes       int64
-	maxDepth    int
+// limits are the caps in force for one Admit call.
+type limits struct {
+	maxBytes int64
+	maxDur   time.Duration
+	maxConc  int
+}
+
+// store keeps tarpit session state. The memory store is per process; the Redis
+// store shares state (and so the caps) across sensor replicas.
+type store interface {
+	admit(key string, now time.Time, lim limits) (Grant, bool)
+	record(key string, bytes int64, depth int, now time.Time)
+	stats(key string, now time.Time) (bytes int64, elapsedMS int64)
 }
 
 // Limiter enforces per-session max bytes / max seconds and the per-sensor
 // concurrent-session cap, and the global kill switch.
 type Limiter struct {
-	env  Caps
-	mu   sync.Mutex
-	sess map[string]*sess
-	Now  func() time.Time
+	env   Caps
+	store store
+	Now   func() time.Time
 }
 
 // NewLimiter builds a limiter from the process environment.
 func NewLimiter() *Limiter { return NewLimiterWith(CapsFromEnv(os.Getenv)) }
 
-// NewLimiterWith builds a limiter with explicit env caps (tests).
+// NewLimiterWith builds an in-memory limiter with explicit env caps (tests).
 func NewLimiterWith(c Caps) *Limiter {
-	return &Limiter{env: c, sess: map[string]*sess{}, Now: time.Now}
+	return &Limiter{env: c, store: newMemoryStore(), Now: time.Now}
 }
 
 // DefaultLimiter is shared by every handler of the process.
@@ -92,64 +108,102 @@ func (l *Limiter) Admit(key string, cfg contract.SensorTarpitConfig, sensorConcu
 	if !l.env.Enabled || !cfg.Enabled {
 		return Grant{}, false
 	}
-	maxBytes := minPos64(l.env.MaxBytes, cfg.MaxBytes)
-	maxSec := int(minPos64(int64(l.env.MaxSeconds), int64(cfg.MaxSeconds)))
-	maxConc := int(minPos64(int64(l.env.MaxConcurrent), int64(sensorConcurrent)))
-	now := l.Now()
+	lim := limits{
+		maxBytes: minPos64(l.env.MaxBytes, cfg.MaxBytes),
+		maxDur:   time.Duration(minPos64(int64(l.env.MaxSeconds), int64(cfg.MaxSeconds))) * time.Second,
+		maxConc:  int(minPos64(int64(l.env.MaxConcurrent), int64(sensorConcurrent))),
+	}
+	return l.store.admit(key, l.Now(), lim)
+}
 
-	l.mu.Lock()
-	defer l.mu.Unlock()
+// Record adds served bytes and the depth reached to a session.
+func (l *Limiter) Record(key string, bytes int64, depth int) {
+	l.store.record(key, bytes, depth, l.Now())
+}
+
+// Stats returns served bytes and elapsed ms of a session.
+func (l *Limiter) Stats(key string) (bytes int64, elapsedMS int64) {
+	return l.store.stats(key, l.Now())
+}
+
+// SessionKey identifies a tarpit session: source IP plus decoy.
+func SessionKey(canaryID, ip string) string { return canaryID + "|" + ip }
+
+// Throttled applies the simulated rate limit (see Throttled) when Caps.Throttle is on.
+func (l *Limiter) Throttled(seed, key string, depth int) (bool, int) {
+	if !l.env.Throttle {
+		return false, 0
+	}
+	return Throttled(seed, key, depth, l.Now())
+}
+
+// Clock is the limiter's time source (fake export jobs age with it).
+func (l *Limiter) Clock() time.Time { return l.Now() }
+
+// Enabled reports whether the tarpit may run at all (kill switch and config).
+func (l *Limiter) Enabled(cfg contract.SensorTarpitConfig) bool { return l.env.Enabled && cfg.Enabled }
+
+// --- memory store -------------------------------------------------------------
+
+type sess struct {
+	start, last time.Time
+	bytes       int64
+	maxDepth    int
+}
+
+type memoryStore struct {
+	mu   sync.Mutex
+	sess map[string]*sess
+}
+
+func newMemoryStore() *memoryStore { return &memoryStore{sess: map[string]*sess{}} }
+
+func (m *memoryStore) admit(key string, now time.Time, lim limits) (Grant, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	active := 0
-	for k, s := range l.sess {
+	for k, s := range m.sess {
 		if now.Sub(s.last) > sessionIdle {
-			delete(l.sess, k)
+			delete(m.sess, k)
 			continue
 		}
 		if now.Sub(s.last) <= activeWindow && k != key {
 			active++
 		}
 	}
-	s, ok := l.sess[key]
+	s, ok := m.sess[key]
 	if !ok {
-		if active >= maxConc {
+		if active >= lim.maxConc {
 			return Grant{}, false
 		}
 		s = &sess{start: now, last: now}
-		l.sess[key] = s
+		m.sess[key] = s
 	}
 	elapsed := now.Sub(s.start)
-	if s.bytes >= maxBytes || elapsed >= time.Duration(maxSec)*time.Second {
+	if s.bytes >= lim.maxBytes || elapsed >= lim.maxDur {
 		return Grant{}, false
 	}
 	s.last = now
-	return Grant{Key: key, Remaining: maxBytes - s.bytes, Budget: time.Duration(maxSec)*time.Second - elapsed}, true
+	return Grant{Key: key, Remaining: lim.maxBytes - s.bytes, Budget: lim.maxDur - elapsed}, true
 }
 
-// Record adds served bytes and the depth reached to a session.
-func (l *Limiter) Record(key string, bytes int64, depth int) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if s := l.sess[key]; s != nil {
+func (m *memoryStore) record(key string, bytes int64, depth int, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sess[key]; s != nil {
 		s.bytes += bytes
-		s.last = l.Now()
+		s.last = now
 		if depth > s.maxDepth {
 			s.maxDepth = depth
 		}
 	}
 }
 
-// Stats returns served bytes and elapsed ms of a session.
-func (l *Limiter) Stats(key string) (bytes int64, elapsedMS int64) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if s := l.sess[key]; s != nil {
-		return s.bytes, l.Now().Sub(s.start).Milliseconds()
+func (m *memoryStore) stats(key string, now time.Time) (int64, int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sess[key]; s != nil {
+		return s.bytes, now.Sub(s.start).Milliseconds()
 	}
 	return 0, 0
 }
-
-// SessionKey identifies a tarpit session: source IP plus decoy.
-func SessionKey(canaryID, ip string) string { return canaryID + "|" + ip }
-
-// Enabled reports whether the tarpit may run at all (kill switch and config).
-func (l *Limiter) Enabled(cfg contract.SensorTarpitConfig) bool { return l.env.Enabled && cfg.Enabled }

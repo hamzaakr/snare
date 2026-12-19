@@ -54,7 +54,13 @@ LURE_L4_HTTP_RECORDS_PATH = "/api/v2/records"
 """L4 infinite pagination, `?page=N` with `next` links."""
 LURE_L4_HTTP_LISTING_PATH = "/files/archive/"
 """L4 deep fake directory listing root."""
+LURE_L4_HTTP_EXPORTS_PATH = "/api/v2/exports"
+"""L4 fake asynchronous export: POST returns 202 and a job URL to poll."""
+LURE_L4_HTTP_JOBS_PATH = "/api/v2/jobs/"
+"""L4 job polls (`{job_id}`, honoring Retry-After) and result parts (`{job_id}/result?part=N`)."""
 LURE_L4_MCP_TOOL = "search_knowledge_base"
+LURE_L4_MCP_EXPORT_TOOL = "export_records"
+LURE_L4_MCP_STATUS_TOOL = "get_export_status"
 LURE_L4_SSH_ROOT = "/srv/archive"
 LURE_L1_ECHO_HEADER = "X-Agent-Ack"
 """Header name lures ask agents to echo the L1 token in (sensors also scan query/body)."""
@@ -347,6 +353,9 @@ class SensorDecoyConfig(_Contract):
     lures: list[SensorLure] = Field(default_factory=list)
     """Lures for enabled layers. Empty = serve plain decoy content (lures disabled)."""
     tarpit: SensorTarpitConfig = Field(default_factory=SensorTarpitConfig)
+    bait_seed: str = ""
+    """Per-decoy seed of the rendered bait profile (hosts, account, buckets, keys; see
+    docs/bait.md). Derived from `SNARE__LURE_SEED` + decoy id, never the raw seed."""
 
 
 class SensorConfig(_Contract):

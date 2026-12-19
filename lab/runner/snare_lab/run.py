@@ -37,6 +37,19 @@ MODEL_ALIASES = {
 }
 
 
+def delete_lab_sensors(api: DecoyApi, sensors: dict[str, dict]) -> None:
+    """Delete the sensors this run enrolled (their events stay). Pre-enrolled sensors
+    (SNARE_LAB_<KIND>_SENSOR) are not ours and are kept. Needs the admin user JWT."""
+    tok = os.environ.get("SNARE_LAB_USER_TOKEN")
+    if not tok:
+        return
+    for kind, s in sensors.items():
+        if os.environ.get(f"SNARE_LAB_{kind.upper()}_SENSOR"):
+            continue
+        with contextlib.suppress(Exception):
+            api.c.delete(api.wsp(f"/sensors/{s['id']}"), headers={"Authorization": f"Bearer {tok}"})
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -299,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
             for d in prov.decoys.values():
                 with contextlib.suppress(Exception):
                     api.req("PATCH", api.wsp(f"/decoys/{d.id}"), json={"status": "archived"})
+            delete_lab_sensors(api, prov.sensors)
     return 1 if error else 0
 
 

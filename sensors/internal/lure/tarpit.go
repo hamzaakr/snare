@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 package lure
 
 import (
@@ -151,7 +154,7 @@ func RecordsPage(seed string, page int, recordsPath, note string, budget int64) 
 	build := func(n int) []byte {
 		m := map[string]any{
 			"data": recs[:n], "page": page, "per_page": RecordsPerPage, "total_pages": total,
-			"next": fmt.Sprintf("%s?page=%d", recordsPath, page+1),
+			"next": fmt.Sprintf("%s?page=%d", recordsPath, page+1), "next_cursor": EncodeCursor(seed, page+1),
 		}
 		if note != "" {
 			m["note"] = note

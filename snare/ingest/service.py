@@ -33,6 +33,7 @@ from snare.ingest.schemas import (
     SensorDecoyConfig,
 )
 from snare.lures.service import (
+    bait_seed,
     effective_settings,
     parse_settings,
     resolve_variants,
@@ -381,6 +382,7 @@ async def build_sensor_config(session: AsyncSession, sensor: Sensor) -> SensorCo
             )
             cfg.lures = [to_sensor_lure(v) for v in variants]
         cfg.tarpit = sensor_tarpit(eff, seed, str(d.id))
+        cfg.bait_seed = bait_seed(seed, str(d.id))
         decoys.append(cfg)
     digest = hashlib.sha256(
         jsonutil.dumps(

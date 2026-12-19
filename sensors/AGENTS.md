@@ -25,12 +25,16 @@ Rules for `sensors/` (Go module). Owned by `sensor-dev`.
     instruction canary. Record `initialize` client info, every list and call.
   - DB: TCP listener that accepts a PostgreSQL startup message, captures
     user/database, returns auth failure.
+  - Optional HTTPS listener (`SNARE_TLS_LISTEN`, `internal/http/tlsterm.go`)
+    for the same handler: records the ClientHello per connection for `ja4`
+    (`internal/lure/ja4.go`) and `tls_sni`; offers only `http/1.1`.
 - `cmd/ssh`: `golang.org/x/crypto/ssh` server. Accept configured decoy
   credentials (and optionally any password), capture auth attempts, provide
   a fake shell with canned outputs for common recon commands (`whoami`,
   `id`, `uname -a`, `ls`, `cat /etc/passwd`, `env`, `ps`, `netstat`,
-  `kubectl`, `aws`), fake filesystem from an embedded tree. Never execute
-  anything on the host.
+  `kubectl`, `aws`), fake filesystem from an embedded template tree
+  (`{{NAME}}` placeholders rendered per decoy). Never execute anything on
+  the host.
 
 ## Shared internals
 
@@ -42,6 +46,10 @@ Rules for `sensors/` (Go module). Owned by `sensor-dev`.
   full).
 - `internal/canary`: extract canary IDs and instruction canary tokens from
   paths, headers, query, bodies.
+- `internal/bait`: per-decoy bait profile (hosts, network, AWS account,
+  buckets, users, fake keys, customers) derived from the decoy's `bait_seed`,
+  the `SNARE_DECOY_*DOMAIN` env and decoy settings (`docs/bait.md`). Never
+  hardcode bait constants in surfaces; add them to the profile.
 - Response latency is randomized within realistic bounds; record
   `latency_ms` on each event.
 

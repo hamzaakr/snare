@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 // Command trap runs the HTTP, AWS-like, MCP, and DB decoy listeners.
 package main
 
@@ -15,7 +18,9 @@ import (
 	"github.com/hamzaakr/snare/sensors/internal/config"
 	"github.com/hamzaakr/snare/sensors/internal/contract"
 	"github.com/hamzaakr/snare/sensors/internal/db"
+	"github.com/hamzaakr/snare/sensors/internal/emit"
 	trapHTTP "github.com/hamzaakr/snare/sensors/internal/http"
+	"github.com/hamzaakr/snare/sensors/internal/lure"
 	"github.com/hamzaakr/snare/sensors/internal/registry"
 )
 
@@ -33,6 +38,17 @@ func main() {
 	token := os.Getenv("SNARE_SENSOR_TOKEN")
 	if token == "" {
 		log.Error("SNARE_SENSOR_TOKEN is empty; ingest calls will be rejected")
+	}
+	proxies, invalid := emit.ParseCIDRs(os.Getenv("SNARE_TRUSTED_PROXY_CIDRS"))
+	if len(invalid) > 0 {
+		log.Error("ignoring invalid SNARE_TRUSTED_PROXY_CIDRS entries", "entries", invalid)
+	}
+	emit.SetTrustedProxies(proxies)
+	if err := lure.ConfigureSharedLimiter(os.Getenv, log); err != nil {
+		log.Error("tarpit state stays per process", "err", err)
+	}
+	if len(proxies) == 0 {
+		log.Info("no trusted proxies; X-Forwarded-For is ignored and the TCP peer is the source")
 	}
 	holder := registry.NewHolder()
 	cl := client.New(client.Options{
@@ -59,6 +75,7 @@ func main() {
 	router := trapHTTP.NewRouter(holder, cl, log)
 	router.SetHandoff(cl)
 	router.EmitUnmatched = config.Getenv("SNARE_EMIT_UNMATCHED", "true") != "false"
+	lure.JA4HEnabled = config.Getenv("SNARE_JA4H_ENABLED", "true") != "false"
 	srv := &nethttp.Server{
 		Addr:              listen,
 		Handler:           router,
@@ -80,9 +97,41 @@ func main() {
 		os.Exit(1)
 	}
 	ln = trapHTTP.WrapListener(ln) // records header wire order for JA4H / header_order
+	if tlsListen := os.Getenv("SNARE_TLS_LISTEN"); tlsListen != "" {
+		serveTLS(srv, tlsListen, log)
+	}
 	log.Info("trap listening", "http", listen, "db", dbAddr, "version", version)
 	if err := srv.Serve(ln); err != nil && err != nethttp.ErrServerClosed {
 		log.Error("serve", "err", err)
 		os.Exit(1)
 	}
+}
+
+// serveTLS terminates TLS on addr with the same handler so events carry JA4 and SNI.
+// SNARE_TLS_CERT_FILE/SNARE_TLS_KEY_FILE give the certificate; without them a
+// self-signed one is generated for SNARE_TLS_HOSTS (default: the decoy domains).
+func serveTLS(srv *nethttp.Server, addr string, log *slog.Logger) {
+	hosts := trapHTTP.SplitHosts(os.Getenv("SNARE_TLS_HOSTS"))
+	if len(hosts) == 0 {
+		hosts = []string{config.Domain(), "*." + config.Domain(), "*." + config.InternalDomain()}
+	}
+	cert, generated, err := trapHTTP.LoadOrGenerateCert(os.Getenv("SNARE_TLS_CERT_FILE"), os.Getenv("SNARE_TLS_KEY_FILE"), hosts)
+	if err != nil {
+		log.Error("tls certificate", "err", err)
+		os.Exit(1)
+	}
+	if generated {
+		log.Warn("serving a self-signed certificate; clients that verify TLS will refuse it", "hosts", hosts)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Error("tls listen", "err", err)
+		os.Exit(1)
+	}
+	go func() {
+		if err := srv.Serve(trapHTTP.WrapTLS(ln, trapHTTP.TLSConfig(cert))); err != nil && err != nethttp.ErrServerClosed {
+			log.Error("tls serve", "err", err)
+		}
+	}()
+	log.Info("trap terminating TLS", "https", addr)
 }

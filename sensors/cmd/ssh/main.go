@@ -11,6 +11,7 @@ import (
 	"github.com/hamzaakr/snare/sensors/internal/client"
 	"github.com/hamzaakr/snare/sensors/internal/config"
 	"github.com/hamzaakr/snare/sensors/internal/contract"
+	"github.com/hamzaakr/snare/sensors/internal/lure"
 	"github.com/hamzaakr/snare/sensors/internal/registry"
 	sshd "github.com/hamzaakr/snare/sensors/internal/ssh"
 )
@@ -26,6 +27,9 @@ func main() {
 		return
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("sensor", "ssh")
+	if err := lure.ConfigureSharedLimiter(os.Getenv, log); err != nil {
+		log.Error("tarpit state stays per process", "err", err)
+	}
 	token := os.Getenv("SNARE_SENSOR_TOKEN")
 	if token == "" {
 		log.Error("SNARE_SENSOR_TOKEN is empty; ingest calls will be rejected")

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Event API schemas."""
 
 import uuid
@@ -11,7 +13,8 @@ from snare.schemas import WorkspaceResourceRead
 
 class EventRead(WorkspaceResourceRead):
     decoy_id: uuid.UUID | None
-    sensor_id: uuid.UUID
+    sensor_id: uuid.UUID | None
+    """Null when the reporting sensor was deleted."""
     session_id: uuid.UUID | None
     occurred_at: datetime
     received_at: datetime

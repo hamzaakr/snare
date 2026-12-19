@@ -144,12 +144,18 @@ services:
       # so `just demo-attack` can simulate clients. Narrow this on shared deployments.
       SNARE_TRUSTED_PROXY_CIDRS: ${SNARE_TRUSTED_PROXY_CIDRS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       SNARE_EMIT_UNMATCHED: ${SNARE_EMIT_UNMATCHED:-true}
+      SNARE_JA4H_ENABLED: ${SNARE_JA4H_ENABLED:-true}
+      # Optional HTTPS listener (JA4 + SNI); empty keeps it off. Publish the port with
+      # an override file when you enable it.
+      SNARE_TLS_LISTEN: ${SNARE_TLS_LISTEN:-}
+      SNARE_TLS_HOSTS: ${SNARE_TLS_HOSTS:-}
       SNARE_DECOY_DOMAIN: ${SNARE_DECOY_DOMAIN:-blotx.io}
       SNARE_DECOY_INTERNAL_DOMAIN: ${SNARE_DECOY_INTERNAL_DOMAIN:-blotx.internal}
       SNARE_TARPIT_ENABLED: ${SNARE_TARPIT_ENABLED:-true}
       SNARE_TARPIT_MAX_BYTES: ${SNARE_TARPIT_MAX_BYTES:-52428800}
       SNARE_TARPIT_MAX_SECONDS: ${SNARE_TARPIT_MAX_SECONDS:-1800}
       SNARE_TARPIT_MAX_CONCURRENT: ${SNARE_TARPIT_MAX_CONCURRENT:-20}
+      SNARE_TARPIT_THROTTLE: ${SNARE_TARPIT_THROTTLE:-true}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -179,6 +185,7 @@ services:
       SNARE_TARPIT_MAX_BYTES: ${SNARE_TARPIT_MAX_BYTES:-52428800}
       SNARE_TARPIT_MAX_SECONDS: ${SNARE_TARPIT_MAX_SECONDS:-1800}
       SNARE_TARPIT_MAX_CONCURRENT: ${SNARE_TARPIT_MAX_CONCURRENT:-20}
+      SNARE_TARPIT_THROTTLE: ${SNARE_TARPIT_THROTTLE:-true}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
