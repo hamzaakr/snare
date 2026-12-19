@@ -29,6 +29,7 @@ from sqlalchemy import select
 from snare import config
 from snare.db.engine import dispose_engine, get_async_session_context_manager
 from snare.db.models import Alert, Integration
+from snare.db.partitions import maintain_event_partitions
 from snare.engine.notify.dispatch import dispatch_alert_targets
 from snare.engine.notify.payload import load_alert_context
 from snare.engine.pipeline import (
@@ -48,6 +49,7 @@ from snare.streams import (
 )
 
 IDLE_SWEEP_S = 60
+PARTITION_MAINTENANCE_S = 3600
 READ_COUNT = 50
 BLOCK_MS = 2000
 RECLAIM_IDLE_MS = 60_000
@@ -234,8 +236,31 @@ async def handle_alert(fields: dict[Any, Any]) -> None:
         logger.info("alert {} dispatched to {} integration(s)", alert.id, len(results))
 
 
+async def maintain_partitions() -> None:
+    try:
+        async with get_async_session_context_manager() as db:
+            result = await maintain_event_partitions(
+                db, retention_days=config.SNARE__EVENT_RETENTION_DAYS
+            )
+    except Exception:
+        logger.exception("event partition maintenance failed")
+        return
+    if result.created or result.dropped or result.deleted_default_rows:
+        logger.info(
+            "event partitions: created {}, dropped {}, deleted {} default-partition row(s)",
+            result.created,
+            result.dropped,
+            result.deleted_default_rows,
+        )
+
+
 async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
+    last_maintenance = float("-inf")
+    loop = asyncio.get_running_loop()
     while not stop.is_set():
+        if loop.time() - last_maintenance >= PARTITION_MAINTENANCE_S:
+            last_maintenance = loop.time()
+            await maintain_partitions()
         try:
             async with get_async_session_context_manager() as db:
                 closed = await close_idle_sessions(db, redis)

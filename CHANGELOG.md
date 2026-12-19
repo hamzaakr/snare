@@ -34,6 +34,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is trimmed: the engine worker redelivers stored events that are still
   unprocessed after `SNARE__REDELIVER_AFTER_SECONDS` (default 120 s, within
   `SNARE__REDELIVER_WINDOW_SECONDS`, default 24 h).
+- The LLM narrative supports any OpenAI-compatible endpoint (Ollama, vLLM,
+  llama.cpp), which is now the default provider so the feature can run free
+  and air-gapped. To keep using Anthropic, set `SNARE__LLM_PROVIDER=anthropic`.
+  With the default provider, `SNARE__LLM_MODEL` must name the served model.
+- The engine worker processes events of different source IPs in parallel
+  (`SNARE__ENGINE_CONCURRENCY`, default 8) while keeping each IP's events in
+  order, and worker replicas get unique consumer names (`<hostname>-<pid>`),
+  so the worker scales vertically and horizontally. Stream entries trimmed
+  while pending are acknowledged instead of stalling the backlog.
+- The `events` table is partitioned by month on `occurred_at` (migration
+  `0004`, which copies existing rows and locks `events` while it runs). The
+  worker creates upcoming months and, with `SNARE__EVENT_RETENTION_DAYS`,
+  drops expired months without vacuum cost. Events stay deduplicated on
+  `(event_id, occurred_at)`.
 
 ### Security
 

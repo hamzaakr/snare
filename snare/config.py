@@ -91,6 +91,9 @@ SNARE__REDELIVER_AFTER_SECONDS: int = env_int("SNARE__REDELIVER_AFTER_SECONDS", 
 SNARE__REDELIVER_WINDOW_SECONDS: int = env_int("SNARE__REDELIVER_WINDOW_SECONDS", 24 * 3600)
 """Events older than this are not redelivered (poison events stop being retried)."""
 SNARE__REDELIVER_BATCH: int = env_int("SNARE__REDELIVER_BATCH", 1000)
+SNARE__EVENT_RETENTION_DAYS: int = max(0, env_int("SNARE__EVENT_RETENTION_DAYS", 0))
+"""Drop raw events older than this many days, one monthly partition at a time
+(0 keeps them forever). Sessions, alerts and IOCs are kept."""
 
 # --- Sensors -----------------------------------------------------------------
 SNARE__SENSOR_OFFLINE_AFTER_SECONDS: int = env_int("SNARE__SENSOR_OFFLINE_AFTER_SECONDS", 120)
