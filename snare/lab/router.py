@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Lab routes: global scenario catalog and workspace runs."""
 
 import uuid
@@ -8,12 +10,21 @@ from fastapi import APIRouter, Query, status
 from snare.auth.dependencies import CurrentUser, WorkspaceEditor, WorkspaceRole
 from snare.db.engine import AsyncDBSession
 from snare.db.enums import LabRunStatus
+from snare.engine.token_calibration import TokenCalibration
 from snare.lab.schemas import LabRunCreate, LabRunRead, LabRunUpdate, LabScenarioRead
 from snare.lab.service import LabRunService, LabScenarioService
 from snare.pagination import CursorPage, Pagination
 
 scenarios_router = APIRouter(prefix="/lab/scenarios", tags=["lab"])
 router = APIRouter(prefix="/workspaces/{workspace_id}/lab/runs", tags=["lab"])
+calibration_router = APIRouter(prefix="/workspaces/{workspace_id}/lab/calibration", tags=["lab"])
+
+
+@calibration_router.get("")
+async def lab_calibration_get(role: WorkspaceRole, db: AsyncDBSession) -> TokenCalibration:
+    """Bytes-per-token calibration per model family from the workspace's completed lab runs.
+    The engine uses an active family's ratio for token burn estimates (else 4)."""
+    return await LabRunService(db, role).calibration()
 
 
 @scenarios_router.get("")

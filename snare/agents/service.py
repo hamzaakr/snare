@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Agent fingerprint read service."""
 
 import uuid
@@ -17,13 +19,14 @@ from snare.agents.schemas import (
 from snare.agents.types import Disclosure, LayerCounts, LureLayer
 from snare.db.enums import LURE_LAYER_ORDER
 from snare.db.models import AgentFingerprint, Event, Ioc, Session
+from snare.engine.token_calibration import TokenCalibration, load_token_calibration
 from snare.iocs.schemas import IocRead
 from snare.pagination import CursorPage, CursorParams
 from snare.paging import paginate
 from snare.service import BaseWorkspaceService
 from snare.sessions.schemas import SessionRead
 
-_SKIP = {"max_layer", "susceptibility"}
+_SKIP = {"max_layer", "susceptibility", "tokens_ratio"}
 
 
 def max_layer_of(counts: LayerCounts) -> LureLayer | None:
@@ -34,10 +37,15 @@ def max_layer_of(counts: LayerCounts) -> LureLayer | None:
     return best
 
 
-def to_read(row: AgentFingerprint) -> AgentFingerprintRead:
+def to_read(row: AgentFingerprint, calibration: TokenCalibration) -> AgentFingerprintRead:
     counts = LayerCounts.model_validate(row.susceptibility or {})
     data = {f: getattr(row, f) for f in AgentFingerprintRead.model_fields if f not in _SKIP}
-    return AgentFingerprintRead(**data, susceptibility=counts, max_layer=max_layer_of(counts))
+    return AgentFingerprintRead(
+        **data,
+        susceptibility=counts,
+        max_layer=max_layer_of(counts),
+        tokens_ratio=calibration.ratio_for(row.claimed_model),
+    )
 
 
 class AgentService(BaseWorkspaceService):
@@ -67,7 +75,8 @@ class AgentService(BaseWorkspaceService):
             id_col=AgentFingerprint.id,
             params=params,
         )
-        return CursorPage(items=[to_read(r) for r in rows], next_cursor=nxt)
+        calibration = await load_token_calibration(self.session, self.workspace_id)
+        return CursorPage(items=[to_read(r, calibration) for r in rows], next_cursor=nxt)
 
     async def get(self, agent_id: uuid.UUID) -> AgentFingerprintDetail:
         ws = self.workspace_id
@@ -117,7 +126,7 @@ class AgentService(BaseWorkspaceService):
             )
             for e in events
         ]
-        base = to_read(row)
+        base = to_read(row, await load_token_calibration(self.session, ws))
         return AgentFingerprintDetail(
             **base.model_dump(),
             sessions=[SessionRead.model_validate(s) for s in sessions],

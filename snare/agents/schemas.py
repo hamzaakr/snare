@@ -1,10 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Agent fingerprint API schemas. Every `claimed_*`, objective, tool and disclosure value is
 untrusted self-reported text: clients render it as quoted monospace text, never as HTML."""
 
 import uuid
 from datetime import datetime
 
-from snare.agents.types import Disclosure, LayerCounts, LureLayer
+from snare.agents.types import Disclosure, LayerCounts, LureLayer, TokenRatio
 from snare.iocs.schemas import IocRead
 from snare.schemas import Schema, WorkspaceResourceRead
 from snare.sessions.schemas import SessionRead
@@ -36,7 +38,11 @@ class AgentFingerprintRead(WorkspaceResourceRead):
     max_layer: LureLayer | None
     """Highest layer with a non-zero count (derived)."""
     tokens_burned_est: int
-    """Estimated: ceil(tarpit bytes / 4) summed over sessions."""
+    """Estimated: ceil(tarpit bytes / bytes per token) summed over sessions."""
+    tokens_ratio: TokenRatio
+    """Bytes per token the workspace's current lab calibration applies to `claimed_model`
+    (the default 4 when its family is not calibrated). Each session's own ratio is in
+    `SessionRead.features.tokens_ratio`, fixed when the session was last processed."""
     session_count: int
 
 

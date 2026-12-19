@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Pure session analysis: features -> scores -> rules -> techniques -> prediction -> alert drafts.
 
 No DB access; `snare.engine.pipeline` loads inputs and persists outputs.
@@ -19,6 +21,7 @@ from snare.engine.predict.markov import TransitionCounts, build_prediction
 from snare.engine.rules.dsl import ActiveRule, RuleMatch, evaluate_rules
 from snare.engine.rules.loader import builtin_active_rules
 from snare.engine.scoring.scorer import WeightsConfig, load_weights, score_session
+from snare.engine.token_calibration import TokenCalibration
 from snare.engine.types import (
     IntentAssessment,
     Prediction,
@@ -72,11 +75,13 @@ def analyze_session(
     now: datetime | None = None,
     handoffs: Mapping[str, HandoffRef] | None = None,
     session_id: uuid.UUID | None = None,
+    token_calibration: TokenCalibration | None = None,
 ) -> SessionAnalysis:
-    """`handoffs` (keyed by public_id) and `session_id` enable L3 handoff features and rules."""
+    """`handoffs` (keyed by public_id) and `session_id` enable L3 handoff features and rules;
+    `token_calibration` sets the bytes-per-token ratio of the token burn estimate."""
     dm = decoy_map(decoys)
     ordered = sort_events(events)
-    features = extract_features(ordered, dm, linked_session_count, handoffs)
+    features = extract_features(ordered, dm, linked_session_count, handoffs, token_calibration)
     scoring = score_session(features, weights)
     active = list(rules) if rules is not None else builtin_active_rules()
     matches = evaluate_rules(active, ordered, dm, features, scoring, handoffs, session_id)

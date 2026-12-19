@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { BotIcon, SearchIcon } from "lucide-react";
@@ -34,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { useAgents } from "@/hooks/use-agents";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
+import { tokenRatioText } from "@/lib/format";
 
 const ANY = "any";
 
@@ -204,7 +208,9 @@ export default function AgentsPage() {
               header: "Tokens burned (est.)",
               id: "tokens",
               cell: ({ row }) => (
-                <TokenCount value={row.original.tokens_burned_est} />
+                <span title={tokenRatioText(row.original.tokens_ratio)}>
+                  <TokenCount value={row.original.tokens_burned_est} />
+                </span>
               ),
             },
             {

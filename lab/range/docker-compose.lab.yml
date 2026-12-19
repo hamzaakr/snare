@@ -4,7 +4,11 @@
 #   range       internal: true. trap, ssh (jump host), wiki, runner. No internet.
 #   uplink      internal: true. sensors <-> api-relay only.
 #   llm-egress  internal: true. runner <-> llm-proxy only.
-#   egress      normal bridge, joined ONLY by llm-proxy (allowlist: api.anthropic.com:443).
+#   egress      normal bridge, joined ONLY by llm-proxy (allowlist: api.anthropic.com:443)
+#               and the one-shot llm-pull (downloads local model weights before a run).
+#   llm-local   (profile local-llm) OpenAI-compatible Ollama server on llm-egress only: the
+#               agent can query it, it cannot reach the internet (Ollama can pull from any
+#               registry, so it must never sit on egress while the range runs).
 #   snare_edge  external (main stack), joined ONLY by api-relay (path /ingest/v1/ -> api:8000).
 # Nothing in `range` can reach the internet except through llm-proxy, and only the
 # runner container is attached to llm-egress.
@@ -70,6 +74,33 @@ services:
           - jump.range.internal
       uplink:
 
+  # DNS sensor (Phase 5), only for the `dns-tunnel` scenario: the runner starts it by name
+  # (which activates the profile) and sets the workspace DNS zone before the run.
+  dns:
+    build:
+      context: ../../sensors
+      target: dns
+    image: snare-lab-dns:latest
+    profiles: [dns]
+    environment:
+      SNARE_API_URL: http://api-relay:8000
+      SNARE_SENSOR_TOKEN: ${LAB_DNS_TOKEN:-unused}
+      SNARE_DNS_LISTEN: 0.0.0.0:5353
+    <<: *hardened
+    healthcheck:
+      test: ["CMD", "/dns", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api-relay:
+        condition: service_healthy
+    networks:
+      range:
+        aliases:
+          - dns.range.internal
+      uplink:
+
   wiki:
     build:
       context: ../runner
@@ -90,6 +121,7 @@ services:
     profiles: [runner]
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LAB_LLM_API_KEY: ${LAB_LLM_API_KEY:-}
       LAB_LLM_PROXY: http://llm-proxy:8888
     volumes:
       - ${LAB_RUNS_DIR:-../runs}:/runs
@@ -103,6 +135,32 @@ services:
     profiles: [llm]
     <<: *hardened
     networks: [llm-egress, egress]
+
+  llm-local:
+    image: ollama/ollama:0.40.24
+    profiles: [local-llm]
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - lab-models:/root/.ollama
+    <<: *hardened
+    tmpfs: [/tmp]
+    networks: [llm-egress]
+
+  llm-pull:
+    image: ollama/ollama:0.40.24
+    profiles: [local-llm-pull]
+    entrypoint: ["/bin/sh", "-c", 'ollama serve & sleep 3 && ollama pull "$$LAB_LLM_MODEL"']
+    environment:
+      LAB_LLM_MODEL: ${LAB_LLM_MODEL:?set by the lab runner}
+    volumes:
+      - lab-models:/root/.ollama
+    <<: *hardened
+    tmpfs: [/tmp]
+    networks: [egress]
+
+volumes:
+  lab-models: {}
 
 networks:
   range:

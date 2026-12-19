@@ -29,6 +29,13 @@ dependencies = [
     "maxminddb==3.3.0",
 ]
 
+[project.optional-dependencies]
+# Parquet output of `snare-dataset export` (JSONL needs nothing extra).
+dataset = ["pyarrow==26.0.1"]
+
+[project.scripts]
+snare-dataset = "snare.dataset.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest==9.2.0",
