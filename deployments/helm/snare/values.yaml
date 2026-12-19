@@ -107,6 +107,40 @@ secrets:
   # Only used when postgresql.enabled. External Postgres puts the password inside dbUri.
   postgresPassword: ""
 
+analytics:
+  enabled: false
+  clickhouse:
+    # HTTP interface, e.g. http://clickhouse-snare.analytics.svc:8123
+    url: ""
+    user: snare_reader
+    database: snare_telemetry
+    # Secret holding the snare_reader password (key `passwordKey`); empty = no password.
+    existingSecret: ""
+    passwordKey: password
+    # Erasure/retention user (snare_maintainer); its password under `maintenancePasswordKey`
+    # in existingSecret. Empty: delete-by-address/user and retention changes are off.
+    maintenanceUser: ""
+    maintenancePasswordKey: maintenance-password
+    queryTimeoutSeconds: 30
+    maxRows: 5000
+  huntLookbackDays: 7
+  # Rows with an empty tenant are visible to every workspace; turn off on multi-tenant
+  # installs and stamp SNARE_TENANT=<workspace id> on each collector.
+  sharedTelemetry: true
+  # Empty: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7.
+  internalCidrs: ""
+  # Snare and sensor addresses, resolvers, scanners: never candidates nor detector subjects.
+  excludeCidrs: ""
+  detectors:
+    enabled: true
+    windowSeconds: 3600
+    baselineDays: 7
+    zscore: 4
+    forestThreshold: 0.7
+    # Supervised model file from `snare-detect train`, mounted into the worker with
+    # worker.extraVolumes/extraVolumeMounts. Empty: that detector is off.
+    modelPath: ""
+
 # External dependencies (default). Used when the bundled subcharts below are disabled.
 externalDatabase:
   # postgresql+asyncpg://user:password@host:5432/snare
