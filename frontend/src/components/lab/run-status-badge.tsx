@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import type { LabRunStatus } from "@/client/types.gen";
 import { Badge } from "@/components/ui/badge";
 

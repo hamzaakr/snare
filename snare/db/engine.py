@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Async SQLAlchemy engine and session helpers."""
 
 from collections.abc import AsyncIterator

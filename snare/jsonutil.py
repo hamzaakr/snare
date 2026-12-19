@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """JSON helpers on the standard library (no native extension).
 
 Output matches what the code relied on before: compact UTF-8 bytes, optional

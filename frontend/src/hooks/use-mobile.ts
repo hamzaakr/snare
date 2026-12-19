@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import * as React from "react";
 
 const MOBILE_BREAKPOINT = 768;

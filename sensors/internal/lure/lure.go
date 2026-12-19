@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 // Package lure implements the sensor side of the agent-deception ladder
 // (docs/spec/agent-deception.md): placeholder rendering, lure selection, echo
 // detection, exemptions, disclosure parsing, the L4 tarpit limiter and

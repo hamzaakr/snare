@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Credential features: decoy credentials used, cross-protocol reuse, privilege discovery."""
 
 import re

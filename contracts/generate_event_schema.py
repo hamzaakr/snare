@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Regenerate `contracts/event.schema.json` from `snare/ingest/schemas.py`.
 
 Usage: `PYTHONPATH=. uv run python contracts/generate_event_schema.py`

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Fernet helpers for secrets at rest (`SNARE__ENCRYPTION_KEY`)."""
 
 from functools import cache

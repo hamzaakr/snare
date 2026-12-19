@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import { client } from "@/client/client.gen";
 
 // Generated paths already include `/api/v1/...`, so the base is the origin.

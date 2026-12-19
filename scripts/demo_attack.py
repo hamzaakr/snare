@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["httpx==0.29.0"]

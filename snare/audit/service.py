@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Audit log writes (create/update/delete only) and reads."""
 
 import uuid

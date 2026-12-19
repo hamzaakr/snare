@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Adaptation features: does the actor fix its request after an error, or retry blindly?"""
 
 from typing import TYPE_CHECKING, Any

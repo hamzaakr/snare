@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Decoy generators: one module per type plus the `GENERATORS` registry."""
 
 from snare.db.enums import DecoyType

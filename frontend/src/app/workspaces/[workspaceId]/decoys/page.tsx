@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { PlusIcon, SearchIcon, ShieldAlertIcon } from "lucide-react";

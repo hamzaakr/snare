@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Lure bank and safety policy: every template validates clean, known-bad texts are rejected."""
 
 import pytest

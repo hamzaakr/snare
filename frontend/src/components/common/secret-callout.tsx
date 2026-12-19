@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import { TriangleAlertIcon } from "lucide-react";
 import { CopyButton } from "@/components/common/copy-button";
 

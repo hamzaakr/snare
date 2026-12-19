@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Hard host allowlist. Every agent-reachable network call goes through `check_url`/`check_host`."""
 
 import ipaddress

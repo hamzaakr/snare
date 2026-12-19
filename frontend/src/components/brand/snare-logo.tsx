@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import { useId } from "react";
 import { cn } from "@/lib/utils";
 

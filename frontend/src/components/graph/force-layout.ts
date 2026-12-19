@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 /**
  * Small deterministic force-directed layout for the attack graph.
  *
