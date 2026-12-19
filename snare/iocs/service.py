@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """IOC list, export and TAXII 2.1 read-only service."""
 
 import base64
@@ -30,6 +32,7 @@ from snare.iocs.stix import StixItem, build_bundle, build_csv, build_items, buil
 from snare.iocs.types import EXPORT_MEDIA_TYPES, TAXII_API_ROOT_PATH
 from snare.pagination import CursorPage, CursorParams
 from snare.paging import paginate
+from snare.privacy.service import read_view
 from snare.service import BaseWorkspaceService
 
 EXPORT_MAX = 10_000
@@ -165,6 +168,8 @@ class IocService(BaseWorkspaceService):
             case IocExportFormat.CSV:
                 body = build_csv(rows)
                 ext = "csv"
+        if view := await read_view(self.session, self.role):
+            body = view.text(body)
         return Response(
             content=body,
             media_type=EXPORT_MEDIA_TYPES[fmt],
@@ -296,7 +301,7 @@ def paginate_items(
 def collection_for(ws: Workspace) -> TaxiiCollection:
     return TaxiiCollection(
         id=str(ws.id),
-        title=f"Decoy IOCs: {ws.name}"[:256],
+        title=f"Snare IOCs: {ws.name}"[:256],
         description="IOCs and attacking-agent threat actors observed on decoys.",
     )
 
@@ -313,7 +318,7 @@ def base_url(request: Request) -> str:
 def taxii_discovery(request: Request) -> TaxiiDiscovery:
     root = base_url(request) + TAXII_API_ROOT_PATH
     return TaxiiDiscovery(
-        title="Decoy TAXII 2.1 server",
+        title="Snare TAXII 2.1 server",
         description="Read-only feed of decoy IOCs. Authenticate with a workspace API key.",
         default=root,
         api_roots=[root],

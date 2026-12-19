@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """L3 handoff: per-session honeytoken credentials, derived deterministically, stored hash-only.
 
 The plaintext is derived as HMAC(`lure_seed()`, handoff id), so a retried request returns the
@@ -34,6 +36,7 @@ from snare.db.models import Decoy, Event, HandoffCredential, Sensor, Workspace
 from snare.decoys.types import DecoyPublicMaterial
 from snare.ingest.schemas import HandoffRequest, HandoffResponse, HandoffTarget
 from snare.lures.service import parse_settings
+from snare.privacy.service import ingest_view
 
 _NAMESPACE = uuid.UUID("6f1c2f0e-4b0a-5b0e-9a53-1c7e0f6d2a11")
 
@@ -273,6 +276,7 @@ async def _store(
     expires = existing.expires_at if existing else None
     if existing is None:
         now = datetime.now(UTC)
+        privacy = await ingest_view(session, sensor.workspace_id)
         stmt = (
             pg_insert(HandoffCredential)
             .values(
@@ -286,7 +290,7 @@ async def _store(
                 credential_lineage=lineage,
                 public_id=plain.public_id,
                 secret_sha256=_sha(plain.secret),
-                src_ip=req.src.ip,
+                src_ip=privacy.ip(req.src.ip) if privacy else req.src.ip,
                 user_agent=req.user_agent or None,
                 issued_session_id=session_id,
                 target_decoy_id=target.id if target else None,

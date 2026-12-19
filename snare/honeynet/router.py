@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Honeynet routes: preflight status, cells, attribution of exfiltrated data."""
 
 import uuid
@@ -12,6 +14,7 @@ from snare.honeynet.schemas import HoneynetAttribution, HoneynetCellRead, Honeyn
 from snare.honeynet.service import HoneynetService
 from snare.honeynet.settings import HoneynetSettings
 from snare.pagination import CursorPage, Pagination
+from snare.privacy.service import read_view, redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/honeynet", tags=["honeynet"])
 
@@ -30,14 +33,14 @@ async def honeynet_cells_list(
     st: Annotated[HoneynetCellStatus | None, Query(alias="status")] = None,
 ) -> CursorPage[HoneynetCellRead]:
     """Cells of the workspace, newest first."""
-    return await HoneynetService(db, role).list_cells(page, st=st)
+    return await redact(db, role, await HoneynetService(db, role).list_cells(page, st=st))
 
 
 @router.get("/cells/{cell_id}")
 async def honeynet_cells_get(
     role: WorkspaceRole, db: AsyncDBSession, cell_id: uuid.UUID
 ) -> HoneynetCellRead:
-    return await HoneynetService(db, role).get_cell(cell_id)
+    return await redact(db, role, await HoneynetService(db, role).get_cell(cell_id))
 
 
 @router.post("/cells/{cell_id}/stop")
@@ -45,7 +48,7 @@ async def honeynet_cells_stop(
     role: WorkspaceAdmin, db: AsyncDBSession, cell_id: uuid.UUID
 ) -> HoneynetCellRead:
     """Stop routing into the cell now; the controller removes it at its next sweep."""
-    return await HoneynetService(db, role).request_stop(cell_id)
+    return await redact(db, role, await HoneynetService(db, role).request_stop(cell_id))
 
 
 @router.get("/attribution")
@@ -56,4 +59,12 @@ async def honeynet_attribution(
 ) -> list[HoneynetAttribution]:
     """Which cell (and so which session) a leaked value came from: watermark, canary id,
     customer reference, honeytoken access key id or synthetic username."""
-    return await HoneynetService(db, role).attribution(value)
+    rows = await HoneynetService(db, role).attribution(value)
+    view = await read_view(db, role)
+    return (
+        rows
+        if view is None
+        else [
+            HoneynetAttribution.model_validate(view.scrub(r.model_dump(mode="json"))) for r in rows
+        ]
+    )

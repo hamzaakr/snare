@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Event routes."""
 
 import uuid
@@ -12,6 +14,7 @@ from snare.db.enums import EventAction, Protocol
 from snare.events.schemas import EventRead
 from snare.events.service import EventService
 from snare.pagination import CursorPage, Pagination, SortOrder
+from snare.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/events", tags=["events"])
 
@@ -30,8 +33,9 @@ async def events_list(
     until: Annotated[datetime | None, Query(description="occurred_at < until")] = None,
     order: Annotated[SortOrder, Query(description="By occurred_at.")] = SortOrder.DESC,
 ) -> CursorPage[EventRead]:
-    """Events ordered by `occurred_at`; the cursor encodes `(occurred_at, id)`."""
-    return await EventService(db, role).list(
+    """Events ordered by `occurred_at`; the cursor encodes `(occurred_at, id)`.
+    Internal identifiers are pseudonymized for non-admins when the workspace says so."""
+    page_out = await EventService(db, role).list(
         page,
         session_id=session_id,
         decoy_id=decoy_id,
@@ -42,8 +46,9 @@ async def events_list(
         until=until,
         order=order,
     )
+    return await redact(db, role, page_out)
 
 
 @router.get("/{event_id}")
 async def events_get(role: WorkspaceRole, db: AsyncDBSession, event_id: uuid.UUID) -> EventRead:
-    return await EventService(db, role).get(event_id)
+    return await redact(db, role, await EventService(db, role).get(event_id))

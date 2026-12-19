@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Snare MCP server: read operations plus `create_decoy`, authenticated by API key.
 
 Run: `python -m snare.mcp.server` (streamable HTTP on 0.0.0.0:8001, path `/mcp`).
@@ -40,6 +42,7 @@ from snare.decoys.schemas import DecoyCreate
 from snare.decoys.service import DecoyService
 from snare.iocs.service import IocFilter, IocService
 from snare.pagination import CursorParams
+from snare.privacy.service import redact_json
 from snare.sessions.service import SessionService
 
 mcp = FastMCP(
@@ -89,6 +92,11 @@ def _dump(obj: Any) -> Any:
     return obj.model_dump(mode="json")
 
 
+async def _out(db: AsyncSession, role: Role, obj: Any) -> Any:
+    """Dump with the workspace's read-time pseudonymization (API keys are not admins)."""
+    return await redact_json(db, role, _dump(obj))
+
+
 @mcp.tool
 async def list_sessions(
     classification: Classification | None = None,
@@ -111,14 +119,14 @@ async def list_sessions(
             decoy_id=None,
             since=None,
         )
-        return _dump(page)
+        return await _out(db, role, page)
 
 
 @mcp.tool
 async def get_session(session_id: uuid.UUID) -> dict[str, Any]:
     """Full session detail: scores, classification, techniques, timeline summary, narrative."""
     async with _scoped() as (db, role):
-        return _dump(await SessionService(db, role).get(session_id))
+        return await _out(db, role, await SessionService(db, role).get(session_id))
 
 
 @mcp.tool
@@ -138,14 +146,14 @@ async def list_alerts(
             session_id,
             None,
         )
-        return _dump(page)
+        return await _out(db, role, page)
 
 
 @mcp.tool
 async def get_alert(alert_id: uuid.UUID) -> dict[str, Any]:
     """One alert with its evidence."""
     async with _scoped() as (db, role):
-        return _dump(await AlertService(db, role).get(alert_id))
+        return await _out(db, role, await AlertService(db, role).get(alert_id))
 
 
 @mcp.tool
@@ -174,7 +182,7 @@ async def get_decoy(decoy_id: uuid.UUID) -> dict[str, Any]:
 async def get_attack_graph(session_id: uuid.UUID) -> dict[str, Any]:
     """Attack graph (nodes and edges) of one session."""
     async with _scoped() as (db, role):
-        return _dump(await SessionService(db, role).graph(session_id))
+        return await _out(db, role, await SessionService(db, role).graph(session_id))
 
 
 @mcp.tool
@@ -211,7 +219,7 @@ async def list_iocs(
             _params(limit, cursor),
             IocFilter(types=[type] if type else None, min_confidence=min_confidence),
         )
-        return _dump(page)
+        return await _out(db, role, page)
 
 
 @mcp.tool

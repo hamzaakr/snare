@@ -188,6 +188,11 @@ class Workspace(TimestampedBase):
     dns_zone: Mapped[str] = mapped_column(String(253), nullable=False, server_default="")
     """Operator-owned decoy zone delegated to the DNS sensor (`canary.example.com`); empty =
     DNS canaries off. Decoy material embeds `<canary_id>.<dns_zone>` when set."""
+    privacy_settings: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    """`snare.privacy.types.PrivacySettings` (`{}` = defaults: everything kept, no
+    pseudonymization, no legal hold)."""
 
 
 class ApiKey(TimestampedBase):

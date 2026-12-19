@@ -41,6 +41,7 @@ from snare.lures.router import router as lure_settings_router
 from snare.operations.router import router as operations_router
 from snare.organizations.router import router as organizations_router
 from snare.overview.router import router as overview_router
+from snare.privacy.router import router as privacy_router
 from snare.rules.router import router as rules_router
 from snare.sensors.router import router as sensors_router
 from snare.sessions.router import router as sessions_router
@@ -121,6 +122,7 @@ def create_app() -> FastAPI:
         lure_settings_router,
         dns_settings_router,
         analytics_router,
+        privacy_router,
     ):
         api.include_router(router)
     app.include_router(api)

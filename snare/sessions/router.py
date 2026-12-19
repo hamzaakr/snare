@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Session routes."""
 
 import uuid
@@ -11,6 +13,7 @@ from snare.db.engine import AsyncDBSession
 from snare.db.enums import Classification, IntentStage, ScoreName, SessionStatus
 from snare.engine.types import GraphPayload, SessionNarrative
 from snare.pagination import CursorPage, Pagination
+from snare.privacy.service import redact
 from snare.sessions.schemas import NarrativeRegenerate, SessionDetail, SessionRead
 from snare.sessions.service import SessionService
 
@@ -34,7 +37,7 @@ async def sessions_list(
     since: Annotated[datetime | None, Query(description="last_seen_at >= since")] = None,
 ) -> CursorPage[SessionRead]:
     """Sessions ordered by `last_seen_at` desc; the cursor encodes `(last_seen_at, id)`."""
-    return await SessionService(db, role).list(
+    out = await SessionService(db, role).list(
         page,
         classification=classification,
         st=status,
@@ -45,20 +48,21 @@ async def sessions_list(
         operation_id=operation_id,
         since=since,
     )
+    return await redact(db, role, out)
 
 
 @router.get("/{session_id}")
 async def sessions_get(
     role: WorkspaceRole, db: AsyncDBSession, session_id: uuid.UUID
 ) -> SessionDetail:
-    return await SessionService(db, role).get(session_id)
+    return await redact(db, role, await SessionService(db, role).get(session_id))
 
 
 @router.get("/{session_id}/graph")
 async def sessions_get_graph(
     role: WorkspaceRole, db: AsyncDBSession, session_id: uuid.UUID
 ) -> GraphPayload:
-    return await SessionService(db, role).graph(session_id)
+    return await redact(db, role, await SessionService(db, role).graph(session_id))
 
 
 @router.post("/{session_id}/narrative")
@@ -66,4 +70,4 @@ async def sessions_regenerate_narrative(
     role: WorkspaceEditor, db: AsyncDBSession, session_id: uuid.UUID, params: NarrativeRegenerate
 ) -> SessionNarrative:
     """Regenerate the LLM narrative synchronously. 409 when the LLM is disabled."""
-    return await SessionService(db, role).regenerate_narrative(session_id)
+    return await redact(db, role, await SessionService(db, role).regenerate_narrative(session_id))

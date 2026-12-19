@@ -12,6 +12,8 @@
   high-interaction cells (`snare.honeynet.controller`)
 - with ClickHouse configured (every 60 s): queue and run patient-zero retro-hunts, and run
   the telemetry detectors on each closed window (`snare.analytics`)
+- every hour: event partition maintenance (legal holds respected) and the per-workspace
+  retention sweep (`snare.privacy.retention`)
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -59,6 +61,7 @@ from snare.honeynet.controller import HoneynetController
 from snare.honeynet.runtime import DockerRuntime
 from snare.honeynet.settings import HoneynetSettings, watermark_key
 from snare.lures.stats import refresh_variant_stats
+from snare.privacy.retention import held_workspace_ids, purge_expired
 from snare.streams import (
     ALERTS_STREAM,
     ENGINE_CONSUMER_GROUP,
@@ -265,19 +268,36 @@ async def handle_alert(fields: dict[Any, Any]) -> None:
 async def maintain_partitions() -> None:
     try:
         async with get_async_session_context_manager() as db:
+            held = await held_workspace_ids(db)
             result = await maintain_event_partitions(
-                db, retention_days=config.SNARE__EVENT_RETENTION_DAYS
+                db, retention_days=config.SNARE__EVENT_RETENTION_DAYS, held_workspace_ids=held
             )
     except Exception:
         logger.exception("event partition maintenance failed")
         return
-    if result.created or result.dropped or result.deleted_default_rows:
+    if result.created or result.dropped or result.deleted_default_rows or result.held:
         logger.info(
-            "event partitions: created {}, dropped {}, deleted {} default-partition row(s)",
+            "event partitions: created {}, dropped {}, kept for legal hold {}, deleted {}"
+            " default-partition row(s)",
             result.created,
             result.dropped,
+            result.held,
             result.deleted_default_rows,
         )
+
+
+async def sweep_retention() -> None:
+    if not config.SNARE__RETENTION_SWEEP_ENABLED:
+        return
+    try:
+        async with get_async_session_context_manager() as db:
+            results = await purge_expired(db)
+    except Exception:
+        logger.exception("retention sweep failed")
+        return
+    for r in results:
+        if r.counts:
+            logger.info("retention sweep: workspace {} deleted {}", r.workspace_id, r.counts)
 
 
 async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
@@ -288,6 +308,7 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
         if loop.time() - last_maintenance >= PARTITION_MAINTENANCE_S:
             last_maintenance = loop.time()
             await maintain_partitions()
+            await sweep_retention()
         try:
             async with get_async_session_context_manager() as db:
                 closed = await close_idle_sessions(db, redis)

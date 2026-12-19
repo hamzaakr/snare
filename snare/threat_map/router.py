@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Threat map route."""
 
 from datetime import datetime
@@ -7,6 +9,7 @@ from fastapi import APIRouter, Query
 
 from snare.auth.dependencies import WorkspaceRole
 from snare.db.engine import AsyncDBSession
+from snare.privacy.service import redact
 from snare.threat_map.schemas import ThreatMapRead
 from snare.threat_map.service import ThreatMapService
 
@@ -23,4 +26,4 @@ async def threat_map_get(
     ] = None,
 ) -> ThreatMapRead:
     """Sessions and events of the window aggregated by source country (bounded lists)."""
-    return await ThreatMapService(db, role).get(since)
+    return await redact(db, role, await ThreatMapService(db, role).get(since))

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Alert routes."""
 
 import uuid
@@ -11,6 +13,7 @@ from snare.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from snare.db.engine import AsyncDBSession
 from snare.db.enums import AlertStatus, Severity
 from snare.pagination import CursorPage, Pagination
+from snare.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/alerts", tags=["alerts"])
 
@@ -25,7 +28,8 @@ async def alerts_list(
     session_id: Annotated[uuid.UUID | None, Query()] = None,
     decoy_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> CursorPage[AlertRead]:
-    return await AlertService(db, role).list(page, status, severity, session_id, decoy_id)
+    out = await AlertService(db, role).list(page, status, severity, session_id, decoy_id)
+    return await redact(db, role, out)
 
 
 @router.get("/stats")
@@ -40,7 +44,7 @@ async def alerts_stats(
 
 @router.get("/{alert_id}")
 async def alerts_get(role: WorkspaceRole, db: AsyncDBSession, alert_id: uuid.UUID) -> AlertRead:
-    return await AlertService(db, role).get(alert_id)
+    return await redact(db, role, await AlertService(db, role).get(alert_id))
 
 
 @router.patch("/{alert_id}")
@@ -48,4 +52,4 @@ async def alerts_update(
     role: WorkspaceEditor, db: AsyncDBSession, alert_id: uuid.UUID, params: AlertUpdate
 ) -> AlertRead:
     """Change status; sets `acknowledged_by/at` or `resolved_at` accordingly."""
-    return await AlertService(db, role).update(alert_id, params)
+    return await redact(db, role, await AlertService(db, role).update(alert_id, params))

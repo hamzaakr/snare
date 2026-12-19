@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Operation routes."""
 
 import uuid
@@ -11,6 +13,7 @@ from snare.db.engine import AsyncDBSession
 from snare.operations.schemas import OperationDetail, OperationRead
 from snare.operations.service import OperationService
 from snare.pagination import CursorPage, Pagination
+from snare.privacy.service import redact
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/operations", tags=["operations"])
 
@@ -24,11 +27,13 @@ async def operations_list(
 ) -> CursorPage[OperationRead]:
     """Operations ordered by `last_seen_at` desc; member sessions via
     `GET .../sessions?operation_id=`."""
-    return await OperationService(db, role).list_operations(page, since=since)
+    return await redact(
+        db, role, await OperationService(db, role).list_operations(page, since=since)
+    )
 
 
 @router.get("/{operation_id}")
 async def operations_get(
     role: WorkspaceRole, db: AsyncDBSession, operation_id: uuid.UUID
 ) -> OperationDetail:
-    return await OperationService(db, role).get(operation_id)
+    return await redact(db, role, await OperationService(db, role).get(operation_id))

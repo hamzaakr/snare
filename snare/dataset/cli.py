@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """`snare-dataset export`: labeled dataset of a workspace to Parquet or JSONL.
 
     uv run snare-dataset export --workspace <uuid> --since 2026-12-01 --out lab.parquet
@@ -40,6 +42,7 @@ from snare.dataset.types import SCHEMA_VERSION, EventRow, RunRow, SessionRow
 from snare.dataset.writers import WRITERS, MissingDependency, require_pyarrow
 from snare.db.engine import dispose_engine, get_async_session_context_manager
 from snare.db.models import Workspace
+from snare.privacy.service import export_view
 
 PSEUDONYM_KEY_ENV = "SNARE__DATASET_PSEUDONYM_KEY"
 
@@ -103,6 +106,7 @@ async def export(
         async with get_async_session_context_manager() as db:
             if await db.scalar(select(Workspace.id).where(Workspace.id == workspace_id)) is None:
                 raise SystemExit(f"workspace {workspace_id} not found")
+            pseudo.internal = await export_view(db, workspace_id)
             lab: LabIndex = await query_runs(db, w)
             counts = {
                 "events": await write(
