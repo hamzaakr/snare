@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import type {
   Classification,
   GraphPayload,
@@ -54,5 +57,7 @@ export type InvestigationData = {
   backHref: string;
   agentHref?: string;
   operation?: { href: string; label: string };
+  /** Earliest internal host found by the telemetry retro-hunt (live sessions only). */
+  patientZero?: React.ReactNode;
   rawEvents?: unknown;
 };

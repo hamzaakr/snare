@@ -10,6 +10,8 @@
 - every 10 min: recompute lure variant statistics (`snare.lures.stats`, bandit input)
 - every `SNARE__HONEYNET_SWEEP_SECONDS` when the honeynet is enabled: allocate and tear down
   high-interaction cells (`snare.honeynet.controller`)
+- with ClickHouse configured (every 60 s): queue and run patient-zero retro-hunts, and run
+  the telemetry detectors on each closed window (`snare.analytics`)
 
 At-least-once: a message is acked only after successful processing; failed
 messages stay pending, are reclaimed after `RECLAIM_IDLE_MS`, and are dropped
@@ -34,6 +36,8 @@ from redis.exceptions import ResponseError
 from sqlalchemy import select
 
 from snare import config
+from snare.analytics.detectors import DetectorState
+from snare.analytics.sweep import analytics_sweep
 from snare.connectors.runner import run_connectors
 from snare.db.engine import dispose_engine, get_async_session_context_manager
 from snare.db.enums import AlertStatus
@@ -279,6 +283,7 @@ async def maintain_partitions() -> None:
 async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
     last_maintenance = last_cluster = last_variants = float("-inf")
     loop = asyncio.get_running_loop()
+    detector_state = DetectorState()
     while not stop.is_set():
         if loop.time() - last_maintenance >= PARTITION_MAINTENANCE_S:
             last_maintenance = loop.time()
@@ -338,6 +343,7 @@ async def idle_loop(redis: Redis, stop: asyncio.Event) -> None:
                 logger.debug("lure variant stats: {} row(s)", kept)
             except Exception:
                 logger.exception("lure variant stats sweep failed")
+        await analytics_sweep(redis, detector_state)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), IDLE_SWEEP_S)
 

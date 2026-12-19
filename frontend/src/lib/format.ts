@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 import { formatDistanceToNowStrict } from "date-fns";
 import type { TokenRatio } from "@/client/types.gen";
 
@@ -16,6 +19,18 @@ export function formatDuration(seconds: number | null | undefined): string {
   if (seconds < 60) return `${Math.round(seconds)}s`;
   if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
   return `${(seconds / 3600).toFixed(1)}h`;
+}
+
+/** "512 B", "3.4 MB" (powers of 1024). */
+export function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return i === 0 ? `${value} B` : `${value.toFixed(1)} ${units[i]}`;
 }
 
 /** "4 bytes/token (default)" or "3.62 bytes/token (lab-calibrated, claude, 40 samples)". */

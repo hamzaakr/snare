@@ -93,6 +93,11 @@ secrets:
   # Only used when postgresql.enabled. External Postgres puts the password inside dbUri.
   postgresPassword: ""
 
+# Optional analytics plane (docs/analytics.md): patient-zero retro-hunts and telemetry
+# detectors over an existing ClickHouse. This chart ships no ClickHouse: run your own or
+# use the official ClickHouse Operator, apply deployments/analytics/clickhouse/initdb/
+# and the users in deployments/analytics/clickhouse/users.d/. Collect telemetry with
+# Vector (example values: values-analytics-vector.yaml). Off by default.
 analytics:
   enabled: false
   clickhouse:
@@ -172,6 +177,10 @@ worker:
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "1", memory: 512Mi}
+  # Raw volumes/mounts, e.g. a ConfigMap with the supervised detector model
+  # (analytics.detectors.modelPath) or extra window rules.
+  extraVolumes: []
+  extraVolumeMounts: []
 
 # Snare MCP server for SOC agents. Same image as the API.
 mcp:

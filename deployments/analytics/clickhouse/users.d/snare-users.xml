@@ -1,0 +1,60 @@
+<!--
+  Snare analytics plane users (docs/analytics.md).
+
+  snare_reader: the control plane (API and worker). Reads the telemetry tables only;
+                `readonly = 2` still lets each query set its own limits, capped below.
+  vector:       the collector. Inserts into the telemetry tables only.
+  snare_maintainer: erasure (DELETE by address or user name) and retention (MODIFY TTL)
+                for privacy requests; never used by hunts or detectors.
+
+  Passwords come from the container environment (CLICKHOUSE_READER_PASSWORD,
+  CLICKHOUSE_VECTOR_PASSWORD, CLICKHOUSE_MAINTENANCE_PASSWORD).
+-->
+<clickhouse>
+    <profiles>
+        <snare_reader>
+            <readonly>2</readonly>
+            <max_execution_time>30</max_execution_time>
+            <max_result_rows>100000</max_result_rows>
+            <max_memory_usage>4000000000</max_memory_usage>
+            <constraints>
+                <max_execution_time><max>120</max></max_execution_time>
+                <max_result_rows><max>100000</max></max_result_rows>
+                <max_memory_usage><max>4000000000</max></max_memory_usage>
+            </constraints>
+        </snare_reader>
+        <snare_writer>
+            <max_memory_usage>2000000000</max_memory_usage>
+        </snare_writer>
+    </profiles>
+
+    <users>
+        <snare_reader>
+            <password from_env="CLICKHOUSE_READER_PASSWORD" />
+            <profile>snare_reader</profile>
+            <quota>default</quota>
+            <networks><ip>::/0</ip></networks>
+            <grants>
+                <query>GRANT SELECT ON snare_telemetry.*</query>
+            </grants>
+        </snare_reader>
+        <snare_maintainer>
+            <password from_env="CLICKHOUSE_MAINTENANCE_PASSWORD" />
+            <profile>snare_writer</profile>
+            <quota>default</quota>
+            <networks><ip>::/0</ip></networks>
+            <grants>
+                <query>GRANT SELECT, ALTER DELETE, ALTER MODIFY TTL ON snare_telemetry.*</query>
+            </grants>
+        </snare_maintainer>
+        <vector>
+            <password from_env="CLICKHOUSE_VECTOR_PASSWORD" />
+            <profile>snare_writer</profile>
+            <quota>default</quota>
+            <networks><ip>::/0</ip></networks>
+            <grants>
+                <query>GRANT INSERT ON snare_telemetry.*</query>
+            </grants>
+        </vector>
+    </users>
+</clickhouse>

@@ -36,6 +36,7 @@ dataset = ["pyarrow==26.0.1"]
 [project.scripts]
 snare = "snare.cli:main"
 snare-dataset = "snare.dataset.cli:main"
+snare-detect = "snare.analytics.cli:main"
 
 [dependency-groups]
 dev = [

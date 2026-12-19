@@ -217,3 +217,25 @@ spec:
       protocol: {{ .protocol | default "TCP" }}
     {{- end }}
 {{- end -}}
+
+{{/* Env of the API and worker for the analytics plane: the ClickHouse reader password
+from analytics.clickhouse.existingSecret. Renders a YAML list (empty when unused). */}}
+{{- define "snare.analyticsEnv" -}}
+{{- $ch := .Values.analytics.clickhouse -}}
+{{- if and .Values.analytics.enabled $ch.existingSecret -}}
+- name: SNARE__CLICKHOUSE_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ch.existingSecret }}
+      key: {{ $ch.passwordKey }}
+{{- if $ch.maintenanceUser }}
+- name: SNARE__CLICKHOUSE_MAINTENANCE_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ch.existingSecret }}
+      key: {{ $ch.maintenancePasswordKey }}
+{{- end }}
+{{- else -}}
+[]
+{{- end -}}
+{{- end -}}

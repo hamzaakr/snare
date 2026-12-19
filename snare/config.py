@@ -247,6 +247,52 @@ SNARE__HONEYNET_DOMAIN: str = os.environ.get("SNARE__HONEYNET_DOMAIN") or "blotx
 """Fictional internal domain of the cell (AD realm, hostnames, e-mail addresses)."""
 SNARE__HONEYNET_CANARY_DNS_ZONE: str = os.environ.get("SNARE__HONEYNET_CANARY_DNS_ZONE") or ""
 """Zone of DNS-style canaries planted in cell data (`<canary_id>.<zone>`); empty plants none."""
+# --- Analytics plane (optional; docs/analytics.md) ---------------------------
+SNARE__CLICKHOUSE_URL: str = (os.environ.get("SNARE__CLICKHOUSE_URL") or "").rstrip("/")
+"""ClickHouse HTTP interface, e.g. `http://clickhouse:8123`. Empty disables the analytics
+plane (retro-hunts and telemetry detectors)."""
+SNARE__CLICKHOUSE_USER: str = os.environ.get("SNARE__CLICKHOUSE_USER") or "default"
+SNARE__CLICKHOUSE_DATABASE: str = os.environ.get("SNARE__CLICKHOUSE_DATABASE") or "snare_telemetry"
+SNARE__CLICKHOUSE_MAINTENANCE_USER: str = os.environ.get("SNARE__CLICKHOUSE_MAINTENANCE_USER") or ""
+"""User with `ALTER DELETE` / `ALTER MODIFY TTL` on the telemetry tables, for erasure and
+retention (`snare.analytics.clickhouse.TelemetryMaintenance`). Empty: those are unavailable."""
+SNARE__CLICKHOUSE_QUERY_TIMEOUT_SECONDS: int = max(
+    1, env_int("SNARE__CLICKHOUSE_QUERY_TIMEOUT_SECONDS", 30)
+)
+"""Server-side `max_execution_time` of every query (the HTTP timeout adds 5 s)."""
+SNARE__CLICKHOUSE_MAX_ROWS: int = max(1, env_int("SNARE__CLICKHOUSE_MAX_ROWS", 5000))
+"""Row cap of one query (`max_result_rows`, `LIMIT`); a capped hunt is marked truncated."""
+SNARE__ANALYTICS_SHARED_TELEMETRY: bool = env_bool("SNARE__ANALYTICS_SHARED_TELEMETRY", True)
+"""Telemetry rows with an empty `tenant` are visible to every workspace. Turn off on
+multi-tenant installs and set `SNARE_TENANT=<workspace id>` on each collector."""
+SNARE__ANALYTICS_INTERNAL_CIDRS: list[str] = env_list(
+    "SNARE__ANALYTICS_INTERNAL_CIDRS",
+    ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"],
+)
+"""Internal address space: only these hosts can be patient-zero candidates or get
+detector findings."""
+SNARE__ANALYTICS_EXCLUDE_CIDRS: list[str] = env_list("SNARE__ANALYTICS_EXCLUDE_CIDRS", [])
+"""Never candidates nor detector subjects: decoy and sensor addresses, resolvers, scanners."""
+SNARE__HUNT_LOOKBACK_DAYS: int = max(1, env_int("SNARE__HUNT_LOOKBACK_DAYS", 7))
+"""Retro-hunt window starts this many days before the session's first event."""
+SNARE__HUNT_BATCH: int = max(1, env_int("SNARE__HUNT_BATCH", 5))
+"""Hunts one worker runs per sweep (every 60 s)."""
+SNARE__HUNT_MAX_ATTEMPTS: int = max(1, env_int("SNARE__HUNT_MAX_ATTEMPTS", 3))
+SNARE__DETECTORS_ENABLED: bool = env_bool("SNARE__DETECTORS_ENABLED", True)
+"""Telemetry detectors (window rules, baselines, Isolation Forest, supervised model). Only
+run when `SNARE__CLICKHOUSE_URL` is set."""
+SNARE__DETECTOR_WINDOW_SECONDS: int = max(60, env_int("SNARE__DETECTOR_WINDOW_SECONDS", 3600))
+"""Aggregation window of the detectors; each closed window is analyzed once."""
+SNARE__DETECTOR_BASELINE_DAYS: int = max(1, env_int("SNARE__DETECTOR_BASELINE_DAYS", 7))
+SNARE__DETECTOR_ZSCORE: float = float(os.environ.get("SNARE__DETECTOR_ZSCORE") or 4.0)
+SNARE__DETECTOR_FOREST_THRESHOLD: float = float(
+    os.environ.get("SNARE__DETECTOR_FOREST_THRESHOLD") or 0.7
+)
+"""Isolation Forest anomaly score (0..1) at and above which a host window is reported."""
+SNARE__DETECTOR_RULES_DIR: str = os.environ.get("SNARE__DETECTOR_RULES_DIR") or ""
+"""Extra window rules (`*.yaml`) on top of the built-in ones; same key overrides."""
+SNARE__DETECTOR_MODEL_PATH: str = os.environ.get("SNARE__DETECTOR_MODEL_PATH") or ""
+"""Supervised model JSON written by `snare-detect train`; empty disables that detector."""
 
 
 # --- Secrets (required; read lazily) -----------------------------------------
@@ -289,6 +335,16 @@ def anthropic_api_key() -> str | None:
 def llm_api_key() -> str | None:
     """Optional bearer key for hosted OpenAI-compatible endpoints (`SNARE__LLM_API_KEY`)."""
     return os.environ.get("SNARE__LLM_API_KEY") or None
+
+
+def clickhouse_password() -> str:
+    """`SNARE__CLICKHOUSE_PASSWORD` (empty for passwordless users)."""
+    return os.environ.get("SNARE__CLICKHOUSE_PASSWORD") or ""
+
+
+def clickhouse_maintenance_password() -> str:
+    """`SNARE__CLICKHOUSE_MAINTENANCE_PASSWORD`."""
+    return os.environ.get("SNARE__CLICKHOUSE_MAINTENANCE_PASSWORD") or ""
 
 
 def llm_available() -> bool:

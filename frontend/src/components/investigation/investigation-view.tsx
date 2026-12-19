@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { format } from "date-fns";
@@ -311,6 +314,12 @@ function CenterPane({
               ))}
             </div>
           </section>
+          {data.patientZero ? (
+            <section>
+              <SectionLabel>Patient zero</SectionLabel>
+              {data.patientZero}
+            </section>
+          ) : null}
           <section>
             <SectionLabel>Source details</SectionLabel>
             <KeyValueRows rows={data.source} />
