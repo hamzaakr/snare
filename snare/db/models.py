@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """SQLAlchemy tables (frozen contract). Tables only; enums live in `snare.db.enums`.
 
 JSONB columns hold serialized Pydantic models; the model that validates each

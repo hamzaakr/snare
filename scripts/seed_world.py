@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Blotx demo world: people, decoy catalog, attack-session builders.
 
 Pure data and generators (no I/O). Everything is fictional, see docs/demo-world.md.

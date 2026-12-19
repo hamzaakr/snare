@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 // Package contract mirrors contracts/event.schema.json (frozen). JSON tags must
 // stay identical to snare/ingest/schemas.py. UUIDs are strings (canonical
 // lowercase form); timestamps are RFC 3339 UTC with milliseconds.

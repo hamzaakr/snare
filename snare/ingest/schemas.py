@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Sensor -> ingest contract (Pydantic mirror of `contracts/event.schema.json`).
 
 Go mirror: `sensors/internal/contract/{event,config}.go`. JSON field names

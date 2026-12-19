@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Runtime configuration. Every env var is prefixed `SNARE__`.
 
 Non-secret settings are module constants with defaults. Required secrets are

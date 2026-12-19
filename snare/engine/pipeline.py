@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """DB pipeline per event: enrich -> sessionize -> analyze -> persist -> alerts.
 
 The pure work lives in `snare.engine.analysis`; this module loads inputs,

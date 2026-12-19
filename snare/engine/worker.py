@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Engine worker: `python -m snare.engine.worker`.
 
 - consumer group `engine` on `snare:events` -> pipeline per event

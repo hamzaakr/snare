@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Rules DSL evaluation (pure).
 
 Event-scope rules are evaluated against each event's context and fire when
