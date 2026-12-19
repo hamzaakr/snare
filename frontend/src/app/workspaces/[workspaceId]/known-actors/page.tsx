@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import { MoreHorizontalIcon, PlusIcon, UserCheckIcon } from "lucide-react";
@@ -103,7 +106,9 @@ export default function KnownActorsPage() {
         <TableSkeleton />
       ) : (
         <DataTable
-          data={actors.data ?? []}
+          data={(actors.data ?? []).filter(
+            (a) => a.policy !== "internal_agent",
+          )}
           empty={
             <EmptyState
               icon={UserCheckIcon}

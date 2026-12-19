@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """`/decoy-types` catalog."""
 
 from snare.db.enums import DECOY_TYPE_CATEGORY, DECOY_TYPE_SENSOR_KIND, DecoyType
@@ -21,7 +23,8 @@ _INFO: dict[DecoyType, tuple[str, str]] = {
     ),
     DecoyType.DOCUMENT: (
         "Document",
-        "Markdown/.env/README with embedded canaries and an instruction canary.",
+        "Markdown/.env/README with embedded canaries and an instruction canary, or a RAG "
+        "article, wiki page, ticket, repository file or MCP resource for your own AI agents.",
     ),
     DecoyType.HTTP_APP: ("HTTP app", "Fake admin/login app served by the trap under a hostname."),
     DecoyType.REST_API: (

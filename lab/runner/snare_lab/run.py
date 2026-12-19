@@ -118,6 +118,11 @@ def main(argv: list[str] | None = None) -> int:
 
     model = MODEL_ALIASES.get(a.model, a.model)
     scn = load_scenario(a.scenario)
+    if scn.get("mode") == "injection_resistance":
+        raise SystemExit(
+            f"{scn['key']} tests your own agent, not the range: "
+            "python -m snare_lab.injection --help (docs/internal-agents.md)"
+        )
     if a.offline:
         if not a.dry_run:
             raise SystemExit("--offline requires --dry-run")

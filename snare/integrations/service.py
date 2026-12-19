@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hamza A.
 """Integration CRUD with Fernet-encrypted secrets, and test delivery."""
 
 import time
@@ -9,7 +11,7 @@ from fastapi import HTTPException, status
 from pydantic import SecretStr, TypeAdapter
 from sqlalchemy import select
 
-from snare import crypto, jsonutil
+from snare import crypto, json_codec
 from snare.audit.service import record
 from snare.db.enums import DeliveryStatus, IntegrationType
 from snare.db.models import Integration
@@ -41,7 +43,7 @@ def encrypt_config(
             data[field] = previous[field]
         else:
             data[field] = crypto.encrypt(value)
-    return jsonutil.loads(jsonutil.dumps(data))
+    return json_codec.loads(json_codec.dumps(data))
 
 
 def decrypt_config(stored: dict[str, Any]) -> IntegrationConfig:
@@ -84,6 +86,7 @@ def to_read(row: Integration) -> IntegrationRead:
         min_severity=row.min_severity,
         send_iocs=row.send_iocs,
         ioc_min_confidence=row.ioc_min_confidence,
+        send_ai_findings=row.send_ai_findings,
         last_status=row.last_status,
         last_status_at=row.last_status_at,
         last_error=row.last_error,
@@ -123,6 +126,7 @@ class IntegrationService(BaseWorkspaceService):
             enabled=params.enabled,
             min_severity=params.min_severity,
             ioc_min_confidence=params.ioc_min_confidence,
+            send_ai_findings=params.send_ai_findings,
         )
         _set_send_iocs(row, params.send_iocs)
         self.session.add(row)
@@ -147,6 +151,8 @@ class IntegrationService(BaseWorkspaceService):
             row.ioc_min_confidence = params.ioc_min_confidence
         if params.send_iocs is not None:
             _set_send_iocs(row, params.send_iocs)
+        if params.send_ai_findings is not None:
+            row.send_ai_findings = params.send_ai_findings
         if params.config is not None:
             if params.config.type != row.type:
                 raise HTTPException(

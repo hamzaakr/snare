@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Hamza A.
+
 "use client";
 
 import {
@@ -40,6 +43,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAlerts, useUpdateAlert } from "@/hooks/use-alerts";
+import { useKnownActorNames } from "@/hooks/use-known-actors";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -52,6 +56,7 @@ const FILTERS: { value: string; label: string; status?: AlertStatus[] }[] = [
     label: "Resolved",
     status: ["resolved", "false_positive"],
   },
+  { value: "suppressed", label: "Suppressed", status: ["suppressed"] },
   { value: "all", label: "All" },
 ];
 
@@ -102,6 +107,7 @@ export default function AlertsPage() {
     });
   }
   const update = useUpdateAlert(workspaceId);
+  const actorNames = useKnownActorNames(workspaceId);
   const base = `/workspaces/${workspaceId}`;
 
   function setStatus(alertId: string, next: AlertStatus) {
@@ -227,6 +233,11 @@ export default function AlertsPage() {
                 <AlertRow
                   alert={a}
                   base={base}
+                  actorName={
+                    a.known_actor_id
+                      ? (actorNames.get(a.known_actor_id) ?? "deleted")
+                      : null
+                  }
                   onStatus={(next) => setStatus(a.id, next)}
                 />
               </Fragment>
@@ -258,10 +269,12 @@ export default function AlertsPage() {
 function AlertRow({
   alert: a,
   base,
+  actorName,
   onStatus,
 }: {
   alert: AlertRead;
   base: string;
+  actorName: string | null;
   onStatus: (next: AlertStatus) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -310,6 +323,7 @@ function AlertRow({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
           <RelativeTime value={a.created_at} />
           <TechniqueChips techniques={a.techniques} />
+          <PolicyBadge alert={a} base={base} actorName={actorName} />
           {a.session_id ? (
             <Link
               href={`${base}/sessions/${a.session_id}`}
@@ -323,6 +337,43 @@ function AlertRow({
       <AlertActions status={status} onStatus={change} />
     </li>
   );
+}
+
+/** Why the severity changed: a known actor, an internal AI agent or a workspace policy. */
+function PolicyBadge({
+  alert: a,
+  base,
+  actorName,
+}: {
+  alert: AlertRead;
+  base: string;
+  actorName: string | null;
+}) {
+  const was = a.original_severity ? `, was ${a.original_severity}` : "";
+  const chip =
+    "rounded-sm border border-border/60 bg-muted/60 px-1.5 py-px text-[11px] text-muted-foreground";
+  if (a.known_actor_id) {
+    const internal = a.policy === "internal_agent";
+    return (
+      <Link
+        href={internal ? `${base}/ai-findings` : `${base}/known-actors`}
+        className={cn(chip, "hover:text-foreground hover:underline")}
+      >
+        {internal ? "Internal agent (AI finding)" : "Known actor"}: {actorName}
+        {a.policy && !internal ? ` (${a.policy})` : ""}
+        {was}
+      </Link>
+    );
+  }
+  if (a.policy) {
+    return (
+      <span className={chip}>
+        Workspace policy: {a.policy}
+        {was}
+      </span>
+    );
+  }
+  return null;
 }
 
 /**

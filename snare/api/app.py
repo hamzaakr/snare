@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from snare import config
 from snare.agents.router import router as agents_router
+from snare.ai_findings.router import router as ai_findings_router
 from snare.alerts.router import router as alerts_router
 from snare.api_keys.router import router as api_keys_router
 from snare.audit.router import router as audit_router
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
         rules_router,
         known_actors_router,
         precision_router,
+        ai_findings_router,
         integrations_router,
         lab_scenarios_router,
         lab_runs_router,
