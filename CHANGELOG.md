@@ -4,6 +4,45 @@ All notable changes are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0-beta.1](https://github.com/hamzaakr/snare/compare/v0.1.0...v0.2.0-beta.1) (2026-12-21)
+
+
+### Added
+
+* analytics plane with retro-hunts and telemetry detectors ([2ee8f1b](https://github.com/hamzaakr/snare/commit/2ee8f1b068bcef3dc82a375c1ee1c3602b8ca02c))
+* authoritative DNS sensor and DNS canaries ([7625631](https://github.com/hamzaakr/snare/commit/7625631e6b1ce82c1dbce191cd7b07d3a895a108))
+* connectors for AbuseIPDB, GreyNoise, CrowdSec, MISP and GeoIP ([0fe90e1](https://github.com/hamzaakr/snare/commit/0fe90e15cf7505c1a5d87ad5bc03233a57824776))
+* custom rules and scoped exceptions in the API and UI ([3f0f748](https://github.com/hamzaakr/snare/commit/3f0f74871ce16f0bd9e9fde74857192acba22d01))
+* engine reliability and local LLM provider ([f6b6f16](https://github.com/hamzaakr/snare/commit/f6b6f16d80035c9c2db1948c08e23b281d2cfa9d))
+* GDPR privacy settings ([0c388eb](https://github.com/hamzaakr/snare/commit/0c388eb9c2f0594677a5cac25f24e362b5c6890f))
+* high-interaction honeynet with a fail-closed preflight ([d3ed592](https://github.com/hamzaakr/snare/commit/d3ed592c09da5c8205a4e3b07dec4ce9bf7125e7))
+* internal AI agents and AI findings ([49fb56f](https://github.com/hamzaakr/snare/commit/49fb56f9a448fcf47cd900791e3b460ed1d420fd))
+* IOC lifecycle, block feeds and IOC push ([3328492](https://github.com/hamzaakr/snare/commit/3328492c41706e525bbd6946a7e8e9b4ea104f2c))
+* L3 credential breadcrumb chains and engagement strategy ([2044252](https://github.com/hamzaakr/snare/commit/2044252891a1eb1c2c6583a049916fffb89b971e))
+* lab upgrades ([088e270](https://github.com/hamzaakr/snare/commit/088e270a93802c1a13b8b885c7127432606dfefd))
+* monthly event partitions with configurable retention ([bab1208](https://github.com/hamzaakr/snare/commit/bab1208d6a3ed776dda1c87035a2fb8a886f02a0))
+* operations, incidents and the real threat map ([a207294](https://github.com/hamzaakr/snare/commit/a2072944516af7defb96dd4a533824344c4e213c))
+* plain token counts on the agents table ([a6780c0](https://github.com/hamzaakr/snare/commit/a6780c0e18380ef2718612e2410f14cf4e8182e3))
+* precision and noise control ([4e0f723](https://github.com/hamzaakr/snare/commit/4e0f72342c8af3cc3a05d2ef38c1db3c6090ab99))
+* production deployment ([dd3b726](https://github.com/hamzaakr/snare/commit/dd3b7264e94f93f186e15d518162e73fc38eb620))
+* readable attack graph with force layout, top attackers and replay ([d7f655d](https://github.com/hamzaakr/snare/commit/d7f655d8c0938d37dcf8525dc02af99c44c0615b))
+* redesigned agents and alerts pages, pagination, new screenshots ([afd0684](https://github.com/hamzaakr/snare/commit/afd06843ba7f1eb5cfde26959f6e33b79db19811))
+* sensor upgrades ([a494f6b](https://github.com/hamzaakr/snare/commit/a494f6bc2137b0005b78174723a1cf2cf3033f16))
+* single sign-on with OpenID Connect and SAML 2.0 ([bf70c66](https://github.com/hamzaakr/snare/commit/bf70c661d3d454e4201b237d539ad088a7baf698))
+* wire the new features into models, API, navigation and config ([0753c46](https://github.com/hamzaakr/snare/commit/0753c4631bc018c00120e388ab28abc23ef18bba))
+
+
+### Fixed
+
+* **chart:** define the analytics values the configmap reads ([858ef34](https://github.com/hamzaakr/snare/commit/858ef3476247ad4292c01f1f57418da340e32211))
+* **deps:** bump golang.org/x/net to v0.65.0 ([9de88e7](https://github.com/hamzaakr/snare/commit/9de88e7212f0a992caea68c505835307adc98693))
+* drop npm from the ui runtime image ([4d98bc8](https://github.com/hamzaakr/snare/commit/4d98bc82d69b56c569052a8639122e65fc1f24e9))
+* escape the bucket name in the AWS decoy's S3 listing ([4fe4de6](https://github.com/hamzaakr/snare/commit/4fe4de61050d773b1dc460634de6b1c88cf21218))
+* generate the frontend API client inside the UI image build ([90f30b0](https://github.com/hamzaakr/snare/commit/90f30b0d619fcec831f8b2db5b41715e9d07b853))
+* run migrations once in a one-shot compose service ([239d478](https://github.com/hamzaakr/snare/commit/239d4786fa73822a87c409a3c430b6cab81c0709))
+* security hardening ([74f3e4c](https://github.com/hamzaakr/snare/commit/74f3e4c925bcd0ea23eb13b612652e454b560b26))
+* **ssh:** pass the connection context to the session handler ([fdcfba6](https://github.com/hamzaakr/snare/commit/fdcfba627c23be569a4aead32cbf3cbefce2b306))
+
 ## [Unreleased]
 
 ### Added
