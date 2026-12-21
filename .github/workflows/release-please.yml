@@ -1,0 +1,48 @@
+name: Release Please
+
+# On every push to main, keep a "chore: release X.Y.Z" pull request up to date with the
+# next version (from conventional commits) and the CHANGELOG. Merging that pull request
+# tags the release and builds the signed images, chart and sensor binaries.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: release pull request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # release commit, tag and GitHub release
+      pull-requests: write   # open and update the release pull request
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # A tag pushed with GITHUB_TOKEN does not start other workflows, so the release
+  # build is called directly once the release exists.
+  publish:
+    name: publish ${{ needs.release-please.outputs.tag_name }}
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: $/.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

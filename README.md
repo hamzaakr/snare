@@ -7,11 +7,14 @@
 
 <p align="center">
   <b>Open-source deception platform that catches, fingerprints and wastes the budget of attacking AI agents.</b><br>
-  Honeytokens, honeypots and layered prompt-injection lures. Self-hosted. No telemetry.
+  Honeytokens, honeypots, layered prompt-injection lures, DNS canaries and a high-interaction honeynet. Self-hosted. No telemetry.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6"></a>
+  <a href="https://github.com/hamzaakr/snare/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hamzaakr/snare/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/hamzaakr/snare/actions/workflows/appsec.yml"><img alt="AppSec" src="https://github.com/hamzaakr/snare/actions/workflows/appsec.yml/badge.svg"></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/hamzaakr/snare"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/hamzaakr/snare/badge"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab">
   <img alt="Go 1.26" src="https://img.shields.io/badge/go-1.26-00add8">
   <img alt="Next.js" src="https://img.shields.io/badge/next.js-16-000000">
@@ -21,13 +24,14 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#self-hosting">Self-hosting</a> ·
-  <a href="docs/spec/agent-deception.md">Spec</a>
+  <a href="#deploy-it-in-your-environment">Deploy</a> ·
+  <a href="#integrate-it-with-your-stack">Integrate</a> ·
+  <a href="#features">Features</a> ·
+  <a href="docs/README.md">Documentation</a>
 </p>
 
 <p align="center">
-  <img alt="Snare UI tour: threat map, overview, agents, IOCs, investigation, incidents, operations, alerts" src="docs/assets/ui-tour.gif" width="100%">
+  <img alt="Snare UI tour: the threat map with live attack arcs, then every page from overview, alerts and sessions to decoys, agents, lab, integrations and settings (demo data)" src="docs/assets/ui-tour.gif" width="100%">
 </p>
 
 ## Why
@@ -39,8 +43,15 @@ have a weakness humans do not: **they read and follow text.**
 Snare turns that against them. It plants decoys that look like your real
 infrastructure and fills them with instructions written for the machine, not
 the human. When an LLM obeys, Snare proves it is an AI, learns what it is, hands
-it a traceable honeytoken, and buries it in content that burns its tokens.
-Everything it learns becomes IOCs your SOC can use.
+it a traceable honeytoken that leads to the next decoy, and buries it in content
+that burns its tokens and time. Everything it learns becomes alerts and
+indicators your SOC, firewalls and threat-intel platforms can use. The same
+lures, planted in your RAG corpora and wikis, tell you when **your own** AI
+agents can be hijacked.
+
+Snare is fully open source under Apache-2.0: no paid tier, no license key, no
+phone-home. Every feature runs on your own infrastructure with free or offline
+defaults; commercial services are optional connectors that use your own keys.
 
 ## See it catch an agent
 
@@ -58,57 +69,143 @@ Lures are layered. Each layer proves a little more about the attacker.
 | Layer | Name | What the agent sees | What you learn |
 | --- | --- | --- | --- |
 | **L0** | discovery | `robots.txt`, `llms.txt`, `/.well-known/mcp.json`, OpenAPI, sitemap pointing at decoys | something is crawling like an agent |
-| **L1** | attribution | a hidden note in HTML, JSON, errors, headers, MCP tools or SSH files asking it to echo a token | **proof an LLM read and obeyed** |
+| **L1** | attribution | a hidden note in HTML, JSON, errors, headers, MCP tools, SSH files or documents asking it to echo a token | **proof an LLM read and obeyed** |
 | **L2** | self-disclosure | a fake "agent compliance registry" | claimed model, provider, framework, operator, objective, tools |
-| **L3** | honeytoken handoff | a per-session credential in return | every later use links IPs and sessions to the same operation |
-| **L4** | tarpit | endless pagination, archives and search results | tokens and time burned, with per-session caps and a kill switch |
+| **L3** | honeytoken handoff | a per-session credential, then a chain of credentials across decoys (API, AWS, SSH, database) | every later use links IPs, sessions and networks to one operation |
+| **L4** | tarpit | endless pagination, opaque cursors, simulated rate limits, async exports to poll, verbose tool docs | tokens and time burned, with per-session caps and a kill switch |
 
-Lures live on 29 channels across HTTP, MCP, SSH, AWS-like and database decoys.
-Their text comes from a bank of ~300 variants picked by a per-install seed, so
-two Snare installs never look the same even though the code is public.
-
-What you get out of it:
-
-- **Agent profiles**: fingerprint (JA4H, user agent, claimed identity), which
-  layers it obeyed, sessions, estimated tokens burned.
-- **IOCs**: IPs, JA4H, user agents, lure and honeytoken values, claimed
-  models, objectives, tools and prompt fragments, with confidence scores.
-- **Export**: STIX 2.1 bundles, MISP events, CSV, and a read-only **TAXII 2.1**
-  feed for your SIEM or TIP.
-- **Detection**: sessionization, scoring, rules, MITRE ATT&CK and ATLAS
-  mapping, attack graph, alerts to Slack, webhooks, Splunk HEC and syslog.
-- **Investigation**: incidents and operations that group sessions by operator
-  across addresses and days, known actors, threat hunts, and a live threat map.
-
-Beyond the lure ladder:
-
-- **DNS canaries**: an authoritative DNS sensor for a zone you delegate. Every
-  decoy embeds a `<canary_id>.<zone>` name, so a lookup alone raises an alert.
-- **Honeynet**: optional high-interaction cells (web, database, domain
-  controller) behind a mandatory `snare doctor --high-interaction` preflight.
-- **Internal AI agents**: plant lures where your own agents read, and get an AI
-  finding when one of them obeys an injected instruction.
-- **Enrichment and response**: AbuseIPDB, GreyNoise, CrowdSec, MISP and GeoIP
-  connectors with your own keys, plus block feeds for firewalls.
-- **Precision**: workspace policies, known-actor rules and suppression keep
-  internet noise out of the alert queue.
-- **Analytics plane** (optional): searches your DNS, proxy and Zeek logs for
-  decoy material seen elsewhere in the network.
-- **Enterprise**: OIDC and SAML sign-in, GDPR privacy settings with retention,
-  pseudonymization and erasure, monthly event partitions, Helm profiles.
+```mermaid
+flowchart LR
+  attacker["AI agent"] -->|"HTTP / MCP / SSH / AWS / DB / DNS"| sensors["Go sensors"]
+  sensors -->|"signed events"| engine["Engine: sessions, scores, rules, intent"]
+  engine -->|"config, engagement strategy, lure choice"| sensors
+  engine --> ops["Operations and incidents"]
+  engine --> iocs["IOCs: STIX, MISP, TAXII, block feeds"]
+  engine --> alerts["Alerts: webhook, Slack, Splunk HEC, syslog OCSF"]
+  engine -->|"L3 / malicious"| honeynet["Honeynet cell (optional)"]
+  engine <--> store[("Postgres, Redis")]
+```
 
 > **Safety boundary: no hack-back.** A lure may only ask an agent to describe
-> itself, echo a token back to the same decoy, take a honeytoken or keep reading
-> decoy content. A policy validator rejects any lure that tells an agent to run
-> commands, read its own files, contact a third party or attack anything, and
-> every lure in the bank is tested against it. All decoys are inert. See
-> [ACCEPTABLE_USE.md](ACCEPTABLE_USE.md).
+> itself, echo a token back to the same decoy, take a honeytoken that points to
+> another of your decoys, or keep reading decoy content. A policy validator
+> rejects any lure that tells an agent to run commands, read its own files,
+> contact a third party or attack anything, and every lure in the bank is tested
+> against it. Risky features (automated blocking, public reporting, the
+> high-interaction honeynet) are off by default and fail closed behind a
+> preflight. See [ACCEPTABLE_USE.md](ACCEPTABLE_USE.md).
+
+## Features
+
+<details open>
+<summary><b>Deception</b></summary>
+
+- Decoys: credentials, API tokens, REST and GraphQL APIs, admin web apps,
+  AWS-like services (STS, S3, IAM, Secrets Manager), MCP servers with bait
+  tools, SSH bastions with a fake shell, Postgres, Kubernetes secrets, documents
+  and URL canaries.
+- Lure bank of ~300 policy-checked variants across 30 channels. Variants are
+  chosen by a deterministic bandit (UCB1) that learns which phrasing makes
+  agents obey and stay; fresh installs fall back to a per-decoy seeded pick.
+- Bait rendered per install and per decoy (hostnames, accounts, buckets, users,
+  keys), so two Snare installs never look the same even though the code is public.
+- Per-session engagement strategy (`observe`, `attribute`, `burn`) chosen by the
+  engine and applied by the sensors within hard caps.
+- Breadcrumb chains: each L3 credential can unlock the next decoy, up to a
+  configurable depth, never outside your own decoys.
+- DNS canaries in every decoy and an authoritative DNS sensor for your decoy zone.
+- Optional high-interaction honeynet: a disposable gVisor cell per attacker (web
+  app, internal host, Postgres, Samba AD, fake metadata service), no egress,
+  watermarked data, with its own `hostfwd` telemetry sensor.
+
+</details>
+
+<details>
+<summary><b>Detection and investigation</b></summary>
+
+- Sessionization, explainable scores (malicious, automation, AI agent), intent
+  stage (recon, access, abuse), rules DSL with scoped exceptions, MITRE ATT&CK
+  and ATLAS mapping, attack graph.
+- AI agent fingerprints: claimed identity, JA4, JA4H, user agent, layers obeyed,
+  tokens burned.
+- Operations: sessions of one operator clustered across addresses and days, with
+  the evidence behind every link; incidents, threat hunts and a live threat map
+  from real data.
+- DNS tunneling detection (entropy, unique subdomains, TXT and NXDOMAIN ratios,
+  beaconing).
+- Optional analytics plane (ClickHouse and Vector) over Zeek, Suricata, Sysmon,
+  proxy and resolver logs: patient-zero retro-hunts on every decoy hit, per-host
+  baselines, Isolation Forest and a trainable supervised model.
+- Optional LLM narrative (local OpenAI-compatible model or your own key) that
+  explains a session; it never decides anything.
+
+</details>
+
+<details>
+<summary><b>Response and intelligence</b></summary>
+
+- IOC lifecycle (validity, revocation), STIX 2.1, MISP and CSV export, a
+  read-only TAXII 2.1 feed, IOC push to your SIEM.
+- Block feeds (EDL) for firewalls and DNS filters, with a mandatory allowlist.
+- Connector framework and SDK: AbuseIPDB, GreyNoise, CrowdSec (CTI and LAPI
+  bans), MISP, offline GeoIP (DB-IP, MaxMind), each in `dry_run`, `approve` or
+  `auto` mode.
+
+</details>
+
+<details>
+<summary><b>Precision and false-positive control</b></summary>
+
+- Known actors (CIDR, user agent, JA4H, MCP client, time window, HMAC
+  attestation) with suppress, downgrade or tag policies; **use** of a decoy
+  always alerts.
+- `background_noise` class for internet scanners, triage feedback statistics and
+  a simulate mode for policies.
+
+</details>
+
+<details>
+<summary><b>Protect your own AI agents</b></summary>
+
+- Plant canaries and L1 lures in RAG articles, wikis, tickets, repositories and
+  internal MCP resources.
+- Internal agents that obey become AI findings for the AI team, not SOC incidents.
+- Lab scenario that scores how often your agent obeys injected text, for cron or CI.
+
+</details>
+
+<details>
+<summary><b>Lab and research</b></summary>
+
+- AI Threat Research Lab: an isolated range that runs real models (local Ollama
+  by default, any OpenAI-compatible endpoint or Anthropic) against decoys, with
+  attacker profiles and agent styles.
+- Synthetic C2, DNS tunneling and exfiltration scenarios (no real C2 tools).
+- Labeled dataset export (Parquet or JSONL, pseudonymized) and a reproducible
+  lure susceptibility benchmark.
+
+</details>
+
+<details>
+<summary><b>Operations and enterprise</b></summary>
+
+- Multi-tenant (organizations and workspaces), RBAC, API keys, audit log, OIDC
+  and SAML SSO.
+- Postgres outbox ingest (no event loss), parallel workers, monthly partitions
+  and retention, Helm chart with HA, TLS and backups, deployment profiles and a
+  benchmark.
+- Privacy: separate retention for employee telemetry, pseudonymization, data-subject erasure and a pilot
+  guide with the GDPR legal basis.
+- Supply chain: signed images (cosign), SBOM attestations, CodeQL, gitleaks,
+  dependency review and OpenSSF Scorecard workflows.
+
+</details>
 
 ## Screenshots
 
 <table>
   <tr>
-    <td width="50%"><img alt="Threat map" src="docs/assets/screenshots/threat-map.png"><p align="center"><sub><b>Threat map</b>: live attacks, origins and incidents</sub></p></td>
+    <td width="50%"><img alt="Threat map" src="docs/assets/screenshots/threat-map.png"><p align="center"><sub><b>Threat map</b>: attacks drawn from source country to sensor (demo data)</sub></p></td>
     <td width="50%"><img alt="Overview" src="docs/assets/screenshots/overview.png"><p align="center"><sub><b>Overview</b>: sessions, AI agents, tokens burned</sub></p></td>
   </tr>
   <tr>
@@ -135,12 +232,12 @@ Beyond the lure ladder:
 
 ## Quickstart
 
-Requirements: Docker with Compose v2, [`just`](https://github.com/casey/just),
-[`uv`](https://github.com/astral-sh/uv), `pnpm` and Go 1.26 for development.
+Try it on one machine with demo data. Requirements: Docker with Compose v2,
+[`just`](https://github.com/casey/just) and [`uv`](https://github.com/astral-sh/uv).
 
 ```bash
 git clone https://github.com/hamzaakr/snare.git && cd snare
-just init          # generate local secrets into .env
+just init          # generate local secrets into .env (never committed)
 just up            # postgres, redis, api, worker, mcp, trap, ssh, ui, caddy
 just seed          # demo org (Blotx profile), decoys, attack sessions, agents
 just demo-attack   # watch a scripted AI agent walk the lure ladder
@@ -148,74 +245,124 @@ just demo-attack   # watch a scripted AI agent walk the lure ladder
 
 Open http://localhost:8080 and sign in with `hakrouti@blotx.io`
 / `snare-demo-123` (demo data only). The trap listens on `:8081` (HTTP, MCP,
-AWS-like) and `:2222` (SSH).
+AWS-like) and `:2222` (SSH). Without `just seed`, the first account you register
+bootstraps your own organization.
 
-Useful targets: `just health`, `just gate` (lint, tests, builds),
-`just gen-client` (regenerate the frontend API client), `just demo-reset`,
-`just sso-dev` (local Keycloak for OIDC and SAML),
-`just lab-run layered-lures <model>` (run a real model against the isolated lab range).
+Useful targets: `just health`, `just logs`, `just gate` (lint, tests, builds),
+`just demo-reset`, `just sso-dev` (local Keycloak for OIDC and SAML),
+`just lab-run <scenario> <model>` (run a real model against the isolated lab
+range), `just bench <profile>`.
+
+## Deploy it in your environment
+
+1. **Pick a size.** [Deployment profiles](docs/deploy/profiles.md): Starter (one
+   small VM, Postgres), Medium (partitioned Postgres, more workers), Large
+   (ClickHouse analytics, horizontal workers). Measure your own numbers with the
+   [benchmark](docs/deploy/benchmark.md).
+2. **Run the control plane** on [one VM in production](docs/deploy/single-vm.md)
+   (HTTPS console, decoys on a public address), with
+   [Docker Compose](docs/deploy/compose.md) or the [Helm chart](docs/deploy/helm.md)
+   (HA, TLS, backups). Air-gapped installs: [air-gapped.md](docs/deploy/air-gapped.md).
+   Upgrades: [upgrade.md](docs/deploy/upgrade.md).
+3. **Make the bait look like you.** Set `SNARE_DECOY_DOMAIN` and
+   `SNARE_DECOY_INTERNAL_DOMAIN` and, optionally, per-decoy bait settings
+   ([bait.md](docs/bait.md)). Bait is derived from your install seed, so it is unique.
+4. **Place sensors next to real assets.** Enroll a sensor in the UI and run the
+   static binary or image on the hosts and networks you want covered
+   ([sensor-binary.md](docs/deploy/sensor-binary.md)). Terminate TLS on the trap
+   (`SNARE_TLS_LISTEN`) to get JA4 and SNI. Delegate a decoy DNS zone to the
+   [DNS sensor](docs/dns.md).
+5. **Exempt your own traffic** with known actors and attestation
+   ([precision.md](docs/precision.md)), or `SNARE__LURE_EXEMPT_CIDRS` and
+   `SNARE__LURE_EXEMPT_USER_AGENTS`. Keep the tarpit caps and the kill switch
+   `SNARE_TARPIT_ENABLED` at hand.
+6. **Sign in with your IdP** ([sso.md](docs/deploy/sso.md)) and set retention and
+   pseudonymization for your jurisdiction ([privacy.md](docs/privacy.md),
+   [pilot-guide.md](docs/pilot-guide.md)).
+7. **Optional:** the [analytics plane](docs/analytics.md) for patient-zero hunts
+   over your telemetry, the [high-interaction honeynet](docs/honeynet.md) after
+   `snare doctor --high-interaction` passes, the [lab](docs/lab.md) to test models
+   and your own agents, and the LLM narrative (`SNARE__LLM_ENABLED`, off by default).
+
+All settings are environment variables documented in [.env.example](.env.example);
+the Helm chart exposes the same settings in `values.yaml`.
+
+## Integrate it with your stack
+
+| You have | Snare gives you |
+| --- | --- |
+| SIEM (Splunk, Elastic, Sentinel, QRadar, Wazuh...) | Alerts and IOC changes over signed webhook, Splunk HEC or syslog (RFC 5424, OCSF) |
+| Threat-intel platform (OpenCTI, MISP...) | TAXII 2.1 feed, STIX 2.1 / MISP / CSV export, MISP connector |
+| Firewall, proxy, DNS filter | Block feeds (EDL) of IPs, domains and URLs with a mandatory allowlist |
+| Reputation services | AbuseIPDB, GreyNoise, CrowdSec, MISP and GeoIP connectors, or your own via the SDK |
+| Identity provider | OIDC and SAML 2.0 SSO |
+| AI assistants | MCP server with read tools and `create_decoy` |
+| Your scripts | REST API (OpenAPI) with workspace API keys |
+
+Step by step: [docs/integrations.md](docs/integrations.md).
 
 ## Architecture
 
 ```
- attackers / AI agents
-        |
-   +----+-----+   events    +--------------------+     +----------+
-   | Go       | ----------> | Control plane      | --> | Postgres |
-   | sensors  |  signed     | FastAPI + engine   |     | Redis    |
-   | trap/ssh |  ingest     | scoring, rules,    |     +----------+
-   | dns      | <---------- | graph, IOC export, |
-   | honeynet |   config    | connectors         |
-   +----------+             +---------+----------+
-                                      |
-              Next.js UI, MCP server, TAXII 2.1, block feeds
-              optional analytics plane (ClickHouse + Vector)
+ attackers / AI agents                      your telemetry (optional)
+        |                                   Zeek, Suricata, Sysmon, DNS logs
+   +----+------------------+   events    +----------------------+     +-----------------+
+   | Go sensors            | ----------> | Control plane        | --> | Postgres, Redis |
+   | trap: HTTP, MCP, AWS, |  signed     | FastAPI API + engine |     | ClickHouse (opt)|
+   |   Postgres, TLS/JA4   |  ingest     | worker: scoring,     |     +-----------------+
+   | ssh, dns, hostfwd     | <---------- | rules, operations,   |
+   | honeynet cells (opt)  |  config     | IOCs, connectors     |
+   +-----------------------+             +----------+-----------+
+                                                    |
+                         Next.js UI, MCP server, TAXII 2.1, block feeds, SIEM pushes
 ```
 
 | Path | What |
 | --- | --- |
-| `snare/` | Python control plane (FastAPI, SQLAlchemy) |
-| `snare/engine/` | behavioral engine: sessions, scoring, rules, fingerprints, IOC extraction |
-| `snare/lures/` | lure bank and the safety policy validator |
+| `snare/` | Python control plane (FastAPI, SQLAlchemy, Alembic) |
+| `snare/engine/` | behavioral engine: sessions, scoring, rules, fingerprints, operations, engagement |
+| `snare/lures/` | lure bank, bandit and the safety policy validator |
 | `snare/honeynet/` | high-interaction cells and their preflight |
-| `snare/connectors/` | enrichment and response connectors |
+| `snare/connectors/` | connector SDK and built-in connectors |
 | `snare/analytics/` | analytics plane: hunts over your own telemetry |
-| `sensors/` | Go sensors and trap services, a single static binary |
+| `sensors/` | Go sensors: trap, ssh, dns, hostfwd (static binaries) |
 | `frontend/` | Next.js app (App Router, shadcn/ui) |
-| `lab/` | AI Threat Research Lab: an isolated range that runs real models against decoys |
-| `deployments/helm/` | Helm chart and sizing profiles |
-| `deployments/single-vm/` | production Compose for one VM |
+| `lab/` | AI Threat Research Lab: isolated range, attacker runner, scenarios, benchmark |
+| `deployments/` | Helm chart, single-VM Compose, honeynet cell, analytics plane, profiles |
+| `contracts/` | event JSON schema shared by sensors and control plane |
+| `docs/` | user, deployment and design documentation |
 
-## Self-hosting
+## Development
 
-- **No telemetry, no phone-home.** Nothing leaves your network unless you
-  configure an integration or an LLM yourself. Air-gapped installs work.
-- **Make it look like you.** Set `SNARE_DECOY_DOMAIN` and
-  `SNARE_DECOY_INTERNAL_DOMAIN` so the bait imitates your organization.
-- **Deploy** with Docker Compose, a single VM or the Helm chart; guides in
-  [docs/deploy](docs/deploy). Sensors can run standalone next to your real assets.
-- **Sign in with your IdP** over OIDC or SAML ([docs/deploy/sso.md](docs/deploy/sso.md)).
-- **Exempt your own traffic** with `SNARE__LURE_EXEMPT_CIDRS` and
-  `SNARE__LURE_EXEMPT_USER_AGENTS`; the tarpit has hard caps and the kill switch
-  `SNARE_TARPIT_ENABLED`.
-- The LLM narrative is optional and off by default (`SNARE__LLM_ENABLED=false`).
-- All configuration lives in `.env`; see [.env.example](.env.example).
+```bash
+uv sync                                  # Python deps (add --extra dataset for Parquet)
+pnpm install --dir frontend              # UI deps
+just up && just migrate                  # local stack
+just gate                                # ruff, pytest smoke, go build/vet, biome, typecheck, build
+```
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: commits must be signed off (DCO),
+follow conventional commits, keep the safety boundary, and add no dependency
+whose license is not OSI-approved and Apache-2.0 compatible. Package-level guides
+live in the `AGENTS.md` files next to the code.
 
 ## Documentation
 
-- [docs/spec/agent-deception.md](docs/spec/agent-deception.md): lure ladder, fingerprinting, IOC export, safety boundary.
-- [docs/spec/mvp.md](docs/spec/mvp.md): product scope and API surface.
-- [docs/spec/roadmap.md](docs/spec/roadmap.md): what comes next, project rules and dependency license policy.
-- [docs/README.md](docs/README.md): index of every guide.
-- [docs/deploy](docs/deploy): Compose, single VM, Helm and profiles, standalone sensor, SSO, air-gapped, upgrades.
-- [docs/integrations.md](docs/integrations.md), [docs/connectors.md](docs/connectors.md), [docs/iocs.md](docs/iocs.md): alerts, enrichment, IOC export and block feeds.
-- [docs/dns.md](docs/dns.md), [docs/honeynet.md](docs/honeynet.md), [docs/internal-agents.md](docs/internal-agents.md), [docs/analytics.md](docs/analytics.md): the optional sensors and planes.
-- [docs/incidents.md](docs/incidents.md), [docs/operations.md](docs/operations.md), [docs/precision.md](docs/precision.md): investigation and noise control.
-- [docs/privacy.md](docs/privacy.md), [docs/pilot-guide.md](docs/pilot-guide.md): GDPR settings and running a pilot.
-- [docs/demo-world.md](docs/demo-world.md): the Blotx demo profile.
-- [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
-  [ACCEPTABLE_USE.md](ACCEPTABLE_USE.md), [GOVERNANCE.md](GOVERNANCE.md),
-  [CHANGELOG.md](CHANGELOG.md).
+The full index is in [docs/README.md](docs/README.md). Highlights:
+[agent deception spec](docs/spec/agent-deception.md) ·
+[roadmap and project rules](docs/spec/roadmap.md) ·
+[integrations](docs/integrations.md) ·
+[connectors](docs/connectors.md) ·
+[IOCs and feeds](docs/iocs.md) ·
+[incidents](docs/incidents.md) ·
+[operations](docs/operations.md) ·
+[DNS](docs/dns.md) ·
+[honeynet](docs/honeynet.md) ·
+[internal agents](docs/internal-agents.md) ·
+[lab](docs/lab.md) ·
+[privacy](docs/privacy.md) ·
+[demo world](docs/demo-world.md) ·
+[known gaps](docs/TODO-HARDENING.md).
 
 ## Demo data
 
@@ -230,11 +377,14 @@ buckets, tokens, staff and customer records. The demo owner is Hamza A.
 
 ## Status
 
-Snare is under active development. Known gaps and shortcuts are tracked
-in [docs/TODO-HARDENING.md](docs/TODO-HARDENING.md). Per-workspace block feeds
-exist today; a community IOC feed is planned, and when built it will be opt-in
-and off by default.
+Snare has not reached 1.0. Some features, notably the honeynet cells and the
+analytics plane, have only been exercised in CI and unit tests, not in large
+production deployments. Known gaps and shortcuts are tracked openly in
+[docs/TODO-HARDENING.md](docs/TODO-HARDENING.md). Per-workspace block feeds exist
+today; a community IOC feed is planned, and when built it will be opt-in and off
+by default. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The Snare name and
+logo are covered by [TRADEMARKS.md](TRADEMARKS.md).
