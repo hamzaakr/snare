@@ -36,6 +36,8 @@
             <networks><ip>::/0</ip></networks>
             <grants>
                 <query>GRANT SELECT ON snare_telemetry.*</query>
+                <!-- table sizes for the Hunts status line (system.parts, own database only) -->
+                <query>GRANT SELECT ON system.parts</query>
             </grants>
         </snare_reader>
         <snare_maintainer>
