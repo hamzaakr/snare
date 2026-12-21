@@ -2,8 +2,8 @@ apiVersion: v2
 name: snare
 description: Snare adaptive deception platform (control plane, engine, sensors, UI).
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.2.0-beta.1
+appVersion: 0.2.0-beta.1
 home: https://github.com/hamzaakr/snare
 sources:
   - https://github.com/hamzaakr/snare
