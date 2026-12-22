@@ -97,6 +97,15 @@ export default function OperationsPage() {
                       {t}
                     </Badge>
                   ))}
+                  {row.original.techniques.length > 6 ? (
+                    <Badge
+                      variant="secondary"
+                      className="font-mono text-[10px]"
+                      title={row.original.techniques.slice(6).join(", ")}
+                    >
+                      +{row.original.techniques.length - 6}
+                    </Badge>
+                  ) : null}
                 </div>
               ),
             },

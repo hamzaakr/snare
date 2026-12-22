@@ -9,11 +9,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { alertsList, alertsStats, alertsUpdate } from "@/client";
+import { alertsList, alertsStats, alertsSummary, alertsUpdate } from "@/client";
 import type {
   AlertRead,
   AlertStats,
   AlertStatus,
+  AlertSummary,
   CursorPageAlertRead,
 } from "@/client/types.gen";
 
@@ -25,6 +26,22 @@ export function useAlertStats(workspaceId: string, days = 30) {
       const { data } = await alertsStats({
         path: { workspace_id: workspaceId },
         query: { days },
+        throwOnError: true,
+      });
+      return data;
+    },
+  });
+}
+
+/** Counts per severity over every alert matching `status`, not one loaded page. */
+export function useAlertSummary(workspaceId: string, status?: AlertStatus[]) {
+  return useQuery({
+    queryKey: ["workspace", workspaceId, "alerts", "summary", { status }],
+    refetchInterval: 10000,
+    queryFn: async (): Promise<AlertSummary> => {
+      const { data } = await alertsSummary({
+        path: { workspace_id: workspaceId },
+        query: { status },
         throwOnError: true,
       });
       return data;

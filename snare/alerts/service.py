@@ -9,7 +9,14 @@ from datetime import UTC, datetime, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 
-from snare.alerts.schemas import AlertRead, AlertStats, AlertUpdate, RuleTriageStats
+from snare.alerts.schemas import (
+    AlertRead,
+    AlertStats,
+    AlertSummary,
+    AlertUpdate,
+    RuleTriageStats,
+    SeverityCount,
+)
 from snare.audit.service import record
 from snare.db.enums import AlertStatus, Severity
 from snare.db.models import Alert
@@ -20,6 +27,26 @@ from snare.service import BaseWorkspaceService
 
 class AlertService(BaseWorkspaceService):
     service_name = "alerts"
+
+    async def summary(self, statuses: list[AlertStatus] | None) -> AlertSummary:
+        stmt = select(
+            Alert.severity,
+            func.count(),
+            func.count().filter(Alert.status == AlertStatus.OPEN),
+            func.min(Alert.created_at).filter(Alert.status == AlertStatus.OPEN),
+        ).where(Alert.workspace_id == self.workspace_id)
+        if statuses:
+            stmt = stmt.where(Alert.status.in_(statuses))
+        rows = (await self.session.execute(stmt.group_by(Alert.severity))).all()
+        by = {s: SeverityCount(total=0, open=0) for s in Severity}
+        oldest: datetime | None = None
+        for sev, total, n_open, first_open in rows:
+            by[sev] = SeverityCount(total=total, open=n_open)
+            if first_open is not None and (oldest is None or first_open < oldest):
+                oldest = first_open
+        return AlertSummary(
+            by_severity=by, open=sum(c.open for c in by.values()), oldest_open_at=oldest
+        )
 
     async def list(
         self,

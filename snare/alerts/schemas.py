@@ -56,6 +56,21 @@ class AlertStats(Schema):
     """Alerts a known-actor or workspace policy suppressed, downgraded or tagged."""
 
 
+class SeverityCount(Schema):
+    total: int
+    open: int
+
+
+class AlertSummary(Schema):
+    """Counts over every alert matching the status filter, not one loaded page."""
+
+    by_severity: dict[Severity, SeverityCount]
+    """Every severity is present, zero when no alert has it."""
+    open: int
+    """Alerts in `open` status among the matching ones (waiting for triage)."""
+    oldest_open_at: datetime | None
+
+
 class AlertUpdate(Schema):
     status: AlertStatus
 

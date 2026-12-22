@@ -3,6 +3,7 @@
 
 "use client";
 
+import { format } from "date-fns";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { ClassificationTimeseriesPoint } from "@/client/types.gen";
 import {
@@ -23,17 +24,30 @@ const config = {
 
 const KEYS = ["unknown", "human", "script", "ai_agent"] as const;
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The API buckets by hour for 24h and by day for 7d/30d. Daily buckets all
+ * start at midnight, so they are labelled with the date, not the time.
+ */
+export function bucketPattern(
+  data: Pick<ClassificationTimeseriesPoint, "bucket">[],
+): string {
+  if (data.length < 2) return "HH:mm";
+  const step =
+    new Date(data[1].bucket).getTime() - new Date(data[0].bucket).getTime();
+  return step >= DAY_MS ? "MMM d" : "HH:mm";
+}
+
 export function EventsChart({
   data,
 }: {
   data: ClassificationTimeseriesPoint[];
 }) {
+  const pattern = bucketPattern(data);
   const rows = data.map((p) => ({
     ...p,
-    bucket: new Date(p.bucket).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
+    bucket: format(new Date(p.bucket), pattern),
   }));
   return (
     <ChartContainer config={config} className="h-56 w-full">

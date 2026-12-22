@@ -5,7 +5,7 @@
 
 import { format, isToday, isYesterday } from "date-fns";
 import { useState } from "react";
-import type { AlertRead, Severity } from "@/client/types.gen";
+import type { AlertRead, AlertSummary, Severity } from "@/client/types.gen";
 import {
   Tooltip,
   TooltipContent,
@@ -42,26 +42,26 @@ export function bySeverityThenDate(a: AlertRead, b: AlertRead): number {
  * none selected every severity is shown.
  */
 export function SeverityStrip({
-  alerts,
+  summary,
   selected,
   onToggle,
 }: {
-  alerts: AlertRead[];
+  summary: AlertSummary;
   selected: Set<Severity>;
   onToggle: (s: Severity) => void;
 }) {
-  const open = alerts.filter((a) => a.status === "open");
-  const oldestOpen = open.reduce<string | null>(
-    (min, a) => (!min || a.created_at < min ? a.created_at : min),
-    null,
+  const counts = SEVERITIES.map((s) => summary.by_severity[s]?.total ?? 0);
+  const total = Math.max(
+    1,
+    counts.reduce((a, b) => a + b, 0),
   );
-  const total = Math.max(1, alerts.length);
+  const oldestOpen = summary.oldest_open_at ?? null;
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       {SEVERITIES.map((s) => {
-        const n = alerts.filter((a) => a.severity === s).length;
-        const nOpen = open.filter((a) => a.severity === s).length;
+        const n = summary.by_severity[s]?.total ?? 0;
+        const nOpen = summary.by_severity[s]?.open ?? 0;
         const on = selected.has(s);
         return (
           <button
@@ -100,7 +100,7 @@ export function SeverityStrip({
       <div className="col-span-2 rounded-md border p-4 lg:col-span-1">
         <p className="text-xs text-muted-foreground">Waiting for triage</p>
         <p className="mt-1 text-2xl font-semibold tabular-nums">
-          {open.length}
+          {summary.open}
         </p>
         <p className="text-xs text-muted-foreground">
           {oldestOpen

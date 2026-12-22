@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from snare.alerts.schemas import AlertRead, AlertStats, AlertUpdate
+from snare.alerts.schemas import AlertRead, AlertStats, AlertSummary, AlertUpdate
 from snare.alerts.service import AlertService
 from snare.auth.dependencies import WorkspaceEditor, WorkspaceRole
 from snare.db.engine import AsyncDBSession
@@ -30,6 +30,16 @@ async def alerts_list(
 ) -> CursorPage[AlertRead]:
     out = await AlertService(db, role).list(page, status, severity, session_id, decoy_id)
     return await redact(db, role, out)
+
+
+@router.get("/summary")
+async def alerts_summary(
+    role: WorkspaceRole,
+    db: AsyncDBSession,
+    status: Annotated[list[AlertStatus] | None, Query()] = None,
+) -> AlertSummary:
+    """Alert counts per severity for a status filter, across all pages."""
+    return await AlertService(db, role).summary(status)
 
 
 @router.get("/stats")
