@@ -4,7 +4,7 @@
 "use client";
 
 import { NetworkIcon, PlayIcon, SquareIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { GraphNodeKind } from "@/client/types.gen";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
@@ -43,12 +43,23 @@ const TOP_N = 10;
 export default function GraphPage() {
   const workspaceId = useWorkspaceId();
   const [range, setRange] = useState("24h");
+  // Until the user picks a range, an empty one widens to the next (24h, 7d, all).
+  const [userPicked, setPicked] = useState(false);
+  const [widenedFrom, setWidenedFrom] = useState<string | null>(null);
   const since = useMemo(() => {
     const s = RANGES[range];
     return s === null ? null : new Date(Date.now() - s * 1000).toISOString();
   }, [range]);
   const graphQuery = useWorkspaceGraph(workspaceId, since);
   const { data, isLoading } = graphQuery;
+  useEffect(() => {
+    if (userPicked || isLoading || !data || data.nodes.length > 0) return;
+    const keys = Object.keys(RANGES);
+    const next = keys[keys.indexOf(range) + 1];
+    if (!next) return;
+    setWidenedFrom((w) => w ?? range);
+    setRange(next);
+  }, [userPicked, isLoading, data, range]);
   const [hidden, setHidden] = useState<Set<GraphNodeKind>>(new Set());
   // "top" = the most dangerous attackers, "all" = everyone, else one actor id.
   const [scope, setScope] = useState<string>(TOP);
@@ -90,7 +101,12 @@ export default function GraphPage() {
             variant="outline"
             size="sm"
             value={range}
-            onValueChange={(v) => v && setRange(v)}
+            onValueChange={(v) => {
+              if (!v) return;
+              setPicked(true);
+              setWidenedFrom(null);
+              setRange(v);
+            }}
           >
             {Object.keys(RANGES).map((r) => (
               <ToggleGroupItem key={r} value={r}>
@@ -115,6 +131,12 @@ export default function GraphPage() {
         />
       ) : (
         <>
+          {widenedFrom ? (
+            <p className="text-xs text-muted-foreground">
+              Nothing in the last {widenedFrom}, showing{" "}
+              {range === "all" ? "all time" : `the last ${range}`}.
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-3">
             <Select value={scopeValue} onValueChange={setScope}>
               <SelectTrigger size="sm" className="w-64">

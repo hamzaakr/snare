@@ -42,7 +42,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useAlerts, useUpdateAlert } from "@/hooks/use-alerts";
+import { useAlertSummary, useAlerts, useUpdateAlert } from "@/hooks/use-alerts";
 import { useKnownActorNames } from "@/hooks/use-known-actors";
 import { useWorkspaceId } from "@/hooks/use-workspace-id";
 import { apiErrorMessage } from "@/lib/api";
@@ -65,6 +65,7 @@ export default function AlertsPage() {
   const [filter, setFilter] = useState("active");
   const status = FILTERS.find((f) => f.value === filter)?.status;
   const alerts = useAlerts(workspaceId, status);
+  const summary = useAlertSummary(workspaceId, status);
   const [sevFilter, setSevFilter] = useState<Set<Severity>>(new Set());
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"newest" | "severity">("newest");
@@ -137,9 +138,9 @@ export default function AlertsPage() {
           ))}
         </TabsList>
       </Tabs>
-      {!alerts.isLoading && alerts.items.length > 0 ? (
+      {!alerts.isLoading && alerts.items.length > 0 && summary.data ? (
         <SeverityStrip
-          alerts={alerts.items}
+          summary={summary.data}
           selected={sevFilter}
           onToggle={toggleSeverity}
         />

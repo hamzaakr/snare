@@ -129,7 +129,7 @@ export default function OverviewPage() {
             <Section title="Top decoys">
               {data.top_decoys.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No decoy has been triggered yet.
+                  No decoy was triggered in this window.
                 </p>
               ) : (
                 <ul className="divide-y rounded-md border">

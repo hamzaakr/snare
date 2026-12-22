@@ -3,6 +3,7 @@
 
 "use client";
 
+import { format } from "date-fns";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -29,10 +30,15 @@ export default function OperationPage() {
   const { operationId } = useParams<{ operationId: string }>();
   const op = useOperation(workspaceId, operationId);
   const sessions = useOperationSessions(workspaceId, operationId);
-  const ips = new Map(sessions.items.map((s) => [s.id, s.src_ips.join(", ")]));
+  const labels = new Map(
+    sessions.items.map((s) => [
+      s.id,
+      `${s.src_ips.join(", ")} · ${format(new Date(s.first_seen_at), "MMM d HH:mm")}`,
+    ]),
+  );
   const sessionHref = (id: string) =>
     `/workspaces/${workspaceId}/sessions/${id}`;
-  const short = (id: string) => ips.get(id) || id.slice(0, 8);
+  const short = (id: string) => labels.get(id) || id.slice(0, 8);
 
   if (op.isError)
     return (

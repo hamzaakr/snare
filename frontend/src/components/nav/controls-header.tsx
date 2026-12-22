@@ -18,6 +18,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useMe } from "@/hooks/use-auth";
+import { operationLabel } from "@/hooks/use-operations";
 
 export function ControlsHeader({ workspaceId }: { workspaceId: string }) {
   const pathname = usePathname();
@@ -50,7 +51,9 @@ export function ControlsHeader({ workspaceId }: { workspaceId: string }) {
               <BreadcrumbSeparator />
               <BreadcrumbItem>
                 <BreadcrumbPage className="font-mono text-xs">
-                  {detail.slice(0, 8)}
+                  {section === "operations"
+                    ? operationLabel(detail)
+                    : detail.slice(0, 8)}
                 </BreadcrumbPage>
               </BreadcrumbItem>
             </Fragment>
