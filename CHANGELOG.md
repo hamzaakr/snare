@@ -4,6 +4,13 @@ All notable changes are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1-beta.1](https://github.com/hamzaakr/snare/compare/v0.2.0-beta.1...v0.2.1-beta.1) (2026-12-22)
+
+
+### Fixed
+
+* **ui:** accurate alert counts and clearer operations, graph and overview ([#6](https://github.com/hamzaakr/snare/issues/6)) ([722659f](https://github.com/hamzaakr/snare/commit/722659fbc99c52ae7f1efc78de5c7f54161e1865))
+
 ## [0.2.0-beta.1](https://github.com/hamzaakr/snare/compare/v0.1.0...v0.2.0-beta.1) (2026-12-21)
 
 
