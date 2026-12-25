@@ -207,6 +207,12 @@ Format: `- [area] file:line — what was skipped and why`.
 - [privacy] snare/privacy/service.py:redact — read-time pseudonymization round-trips each response through `model_dump`/`model_validate` (only for non-admins with pseudonymization on); new read routes must call `redact` themselves. Alert notifications and IOC pushes to integrations are not pseudonymized (admin-configured destinations).
 - [privacy] snare/privacy/retention.py — IOCs, agent fingerprints and operations are outside the retention classes (IOC lifecycle and erasure cover them); deleted sessions leave operation counters stale until the next clustering.
 
+- [decision] ci/risk-gate — gosec and trivy (fs, Helm, images) no longer fail on their own; the `risk gate` job scores their reports per component with the DARC model (`docs/risk-gate.md`). CRITICAL findings still block in every mode, but while `RISK_GATE_MODE` is `warn` a HIGH finding only warns, so for the warn period the gate is looser than the previous "any HIGH fails". Set `block` after two weeks.
+- [decision] ci/risk-gate — derogation is a label plus a manual re-run of the `risk gate` job, not a `labeled` trigger: re-running the whole AppSec workflow (seven image builds) on every label change is too costly, and `pull_request_target` is avoided on purpose.
+- [decision] ci/risk-gate — scanners without a CVSS score (gosec, trivy misconfigurations) use a severity proxy (`severity_cvss` in `.github/risk-context.yml`); trivy CVEs use the highest CVSS v3 score trivy reports.
+- [shortcut] ci/risk-gate — CodeQL alerts and the `vuln.yml` audits (govulncheck, pip-audit, pnpm audit) are not in the score yet; they keep failing on their own. CodeQL runs in a separate workflow, so the gate would need to wait for it.
+- [shortcut] ci/risk-gate — context ratings are static (`maintenance`, `incidents`); DARC derives maintenance from release activity and incidents from security monitoring. Snare's own alert data could feed `incidents` later.
+
 ## Later
 - [mcp] snare/mcp/server.py — API key re-resolved per tool call (no caching, no rate limit); no MCP-level audit log; `create_decoy` has no per-key quota.
 - [seed] scripts/seed.py — decoys created via API but sensors and decoy backdating go straight to the DB (sensor tokens come from .env, no API for that); demo material cached in untracked scripts/.demo_material.json (plaintext fake credentials); existing decoys without cache are rotated to recover secrets.

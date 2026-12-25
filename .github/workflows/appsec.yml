@@ -1,8 +1,11 @@
 name: AppSec
 
-# Security gates that fail the build on findings. They run on every pull request,
-# do not depend on GitHub Advanced Security, and complement CodeQL, gitleaks and
-# the dependency audits in vuln.yml.
+# Security scanners on every pull request, without GitHub Advanced Security. They
+# complement CodeQL, gitleaks and the dependency audits in vuln.yml.
+#
+# gosec and trivy write JSON reports; the `risk gate` job scores them per component with
+# .github/risk-context.yml and decides (docs/risk-gate.md). zizmor and the license policy
+# stay hard gates of their own.
 
 on:
   push:
@@ -42,8 +45,17 @@ jobs:
           check-latest: true
           cache-dependency-path: sensors/go.sum
       - run: go install "github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION}"
-      # Exits non-zero on any finding. Suppressions need `#nosec <rule> -- reason`.
-      - run: gosec -quiet ./...
+      # Findings go to the risk gate. Suppressions still need `#nosec <rule> -- reason`.
+      # No -quiet: with it, gosec writes no report at all when there are no issues.
+      - run: |
+          mkdir -p "$GITHUB_WORKSPACE/findings"
+          gosec -no-fail -fmt json -out "$GITHUB_WORKSPACE/findings/gosec.json" -stdout -verbose text ./...
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-gosec
+          path: findings/gosec.json
+          if-no-files-found: error
+          retention-days: 7
 
   zizmor:
     name: zizmor (workflow security)
@@ -67,16 +79,25 @@ jobs:
       - name: Vulnerable dependencies and Dockerfile misconfigurations
         # .trivyignore.yaml: path-scoped, justified exceptions only.
         run: >-
-          trivy fs --quiet --exit-code 1 --scanners vuln,misconfig
-          --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml .
+          mkdir -p findings &&
+          trivy fs --quiet --exit-code 0 --scanners vuln,misconfig
+          --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml
+          --format json --output findings/trivy-fs.json .
       - name: Helm chart misconfigurations
         # The chart fails closed on missing secrets; point it at an existing Secret to render.
         run: >-
-          trivy config --quiet --exit-code 1 --severity HIGH,CRITICAL
+          trivy config --quiet --exit-code 0 --severity HIGH,CRITICAL
           --helm-set secrets.existingSecret=snare-secrets
           --helm-set backup.enabled=true
           --helm-set autoscaling.api.enabled=true
+          --format json --output findings/trivy-helm.json
           deployments/helm/snare
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-trivy-fs
+          path: findings/trivy-*.json
+          if-no-files-found: error
+          retention-days: 7
 
   trivy-images:
     name: trivy image (${{ matrix.name }})
@@ -126,8 +147,56 @@ jobs:
         env:
           NAME: ${{ matrix.name }}
         run: >-
-          trivy image --quiet --exit-code 1 --scanners vuln
-          --severity HIGH,CRITICAL --ignore-unfixed "snare-${NAME}:scan"
+          mkdir -p findings &&
+          trivy image --quiet --exit-code 0 --scanners vuln
+          --severity HIGH,CRITICAL --ignore-unfixed
+          --format json --output "findings/trivy-image-${NAME}.json" "snare-${NAME}:scan"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-image-${{ matrix.name }}
+          path: findings/trivy-image-*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  risk-gate:
+    name: risk gate
+    # One decision from every scanner above, weighted by component (docs/risk-gate.md).
+    # Runs even when a scanner job fails, and then fails closed.
+    needs: [gosec, trivy-fs, trivy-images]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # read who added the derogation label; keep the status issue on main
+      pull-requests: write # one score comment per same-repo pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # A missing report is caught by the gate itself, which then fails closed.
+        continue-on-error: true
+        with:
+          pattern: findings-*
+          path: findings
+          merge-multiple: true
+      - name: Score and decide
+        env:
+          # warn (default) reports only; block enforces. CRITICAL findings block in both.
+          RISK_GATE_MODE: ${{ vars.RISK_GATE_MODE || 'warn' }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --no-project --with pyyaml==6.0.4 python scripts/risk_gate.py
+          --context .github/risk-context.yml --findings findings --out risk-gate.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: risk-gate
+          path: risk-gate.json
+          if-no-files-found: ignore
+          retention-days: 90
 
   licenses:
     name: dependency licenses

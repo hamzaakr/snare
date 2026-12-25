@@ -20,10 +20,18 @@ Settings, then Branches, rule for `main`:
 - Require status checks to pass and require branches to be up to date. Required
   checks (job names): `python`, `go`, `frontend`, `analyze (python)`,
   `analyze (go)`, `analyze (javascript-typescript)`, `gitleaks`,
-  `dependency-review`.
+  `dependency-review`, `risk gate`.
 - Require signed commits.
 - Require linear history. Block force pushes and deletions.
 - Apply to administrators.
+
+Settings, then Secrets and variables, then Actions, Variables tab:
+
+- `RISK_GATE_MODE`: leave unset (warn) for the first two weeks, then set it to
+  `block` (`docs/risk-gate.md`).
+
+Issues, then Labels: create `security-derogation` (used by the risk gate to
+record an emergency bypass by an approver).
 
 Settings, then Code security:
 
