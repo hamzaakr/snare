@@ -1,0 +1,105 @@
+# Risk gate context (scripts/risk_gate.py, docs/risk-gate.md).
+# Each component gets a context risk (RFC) from the factors below; its open AppSec findings give
+# the findings risk (RFV). Score = weighted mean of the two. Review the ratings when a component
+# changes what it handles or how it is exposed.
+
+thresholds:
+  warn: 50   # 50 <= score < 75: warning on the PR
+  block: 75  # score >= 75: blocks (RISK_GATE_MODE=block). Any CRITICAL finding always blocks.
+
+weights:
+  rfc: 3
+  rfv: 3
+  factors:
+    data: 3             # sensitivity of the data the component stores or processes
+    exposure: 3         # internet-facing, internal, or offline
+    maintenance: 1      # how actively it is built and released
+    confidentiality: 3
+    integrity: 3
+    availability: 3
+    incidents: 1        # how often attackers hit it
+
+levels:
+  low: 0
+  isolated: 30
+  medium: 60
+  high: 100
+
+# Used when a scanner gives a severity but no CVSS score (gosec, trivy misconfigurations).
+severity_cvss:
+  CRITICAL: 9.5
+  HIGH: 8.0
+  MEDIUM: 5.5
+  LOW: 2.0
+  UNKNOWN: 2.0
+
+# Files outside every listed path (pyproject.toml, uv.lock, the root Dockerfile, ...) count here.
+default_component: api
+
+components:
+  sensors:
+    # Go trap, SSH, DNS and MCP sensors: they face attackers by design.
+    paths: [sensors/]
+    images: [trap, ssh, dns, hostfwd, hnprobe]
+    factors:
+      data: medium
+      exposure: high
+      maintenance: low
+      confidentiality: medium
+      integrity: high
+      availability: high
+      incidents: high
+  api:
+    # Control plane, engine, worker, MCP server, migrations: org data, secrets, IOCs.
+    paths: [snare/, alembic/, scripts/, contracts/]
+    images: [api]
+    factors:
+      data: high
+      exposure: isolated
+      maintenance: low
+      confidentiality: high
+      integrity: high
+      availability: medium
+      incidents: isolated
+  frontend:
+    paths: [frontend/]
+    images: [ui]
+    factors:
+      data: medium
+      exposure: isolated
+      maintenance: low
+      confidentiality: medium
+      integrity: medium
+      availability: medium
+      incidents: low
+  deploy:
+    # Helm chart, Compose files and the honeynet cell images.
+    paths: [deployments/, docker-compose.yml, Caddyfile]
+    factors:
+      data: medium
+      exposure: isolated
+      maintenance: low
+      confidentiality: high
+      integrity: high
+      availability: medium
+      incidents: low
+  lab:
+    # Isolated research range, never deployed with the product.
+    paths: [lab/]
+    factors:
+      data: low
+      exposure: low
+      maintenance: isolated
+      confidentiality: low
+      integrity: medium
+      availability: low
+      incidents: low
+
+derogation:
+  # An approver adds this label to the blocked PR, then re-runs the `risk gate` job.
+  label: security-derogation
+  approvers: [hamzaakr]
+
+status_issue:
+  # On main (push and the nightly schedule), the report is kept in this open issue.
+  title: "Risk gate status"

@@ -60,6 +60,7 @@ quickstart. This page lists every guide by task.
 | [TODO-HARDENING.md](TODO-HARDENING.md) | Known gaps, shortcuts and decisions, tracked openly |
 | [demo-world.md](demo-world.md) | The fictional Blotx demo data |
 | [maintainers.md](maintainers.md) | Releases, repository settings, security process |
+| [risk-gate.md](risk-gate.md) | CI risk gate: per-component score from the AppSec scanners, modes, derogation |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Development setup, DCO, conventions |
 | [../SECURITY.md](../SECURITY.md) | Reporting vulnerabilities |
 | [../ACCEPTABLE_USE.md](../ACCEPTABLE_USE.md) | What Snare may and may not be used for |
