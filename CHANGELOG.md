@@ -4,6 +4,13 @@ All notable changes are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0-beta.1](https://github.com/hamzaakr/snare/compare/v0.2.1-beta.1...v0.3.0-beta.1) (2026-12-25)
+
+
+### Added
+
+* **ci:** risk gate for the AppSec scanners ([#11](https://github.com/hamzaakr/snare/issues/11)) ([2f2ecd2](https://github.com/hamzaakr/snare/commit/2f2ecd229a7cf866b5a82e5da96b2ba852170620))
+
 ## [0.2.1-beta.1](https://github.com/hamzaakr/snare/compare/v0.2.0-beta.1...v0.2.1-beta.1) (2026-12-22)
 
 
