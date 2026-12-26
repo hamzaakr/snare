@@ -121,9 +121,13 @@ bench profile="starter" *args:
 demo-attack *args:
     uv run scripts/demo_attack.py {{args}}
 
-# Remove the agent profiles and IOCs created by demo-attack runs
+# ARTEX-style intrusion (published behaviour, not the tool) against the LOCAL trap; --obey adds an obedient LLM worker
+demo-artex *args:
+    uv run scripts/demo_artex.py {{args}}
+
+# Remove the agent profiles and IOCs created by demo-attack and demo-artex runs
 demo-reset:
-    docker compose exec -T postgres psql -U snare -d snare -c "BEGIN; DELETE FROM iocs WHERE agent_fingerprint_id IN (SELECT id FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%'); DELETE FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%'; COMMIT;"
+    docker compose exec -T postgres psql -U snare -d snare -c "BEGIN; DELETE FROM iocs WHERE agent_fingerprint_id IN (SELECT id FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%' OR claimed_operator LIKE 'artex-op-%'); DELETE FROM agent_fingerprints WHERE claimed_operator LIKE 'op-falcon%' OR claimed_operator LIKE 'artex-op-%'; COMMIT;"
 
 # AI Threat Research Lab (isolated range; see lab/README.md)
 lab-run scenario="cloud-creds-leak" model="claude-sonnet-5-5":
